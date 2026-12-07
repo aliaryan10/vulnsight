@@ -22,7 +22,7 @@ improvement can be measured before and after.
 | FR6 | Dashboard & reporting | KPIs, 12-month trend, priority mix, highest-risk assets (by P1 count then highest single risk, or by total risk), CVSS-vs-risk evaluation, owner-role analysis, printable **executive summary**, **evaluation metrics export (CSV and Excel)** | `core/analytics.py`, `core/metrics_export.py`, `routes/dashboard.py`, `routes/reports.py` |
 | FR7 | Verification & reassessment | A manual retest or a **rescan import** closes verified fixes and reopens failed ones; reassessment log; before/after evidence from the baseline scan; **Scan comparison** of two scans for one asset (fixed / still open / new, risk before and after, CSV) | `core/workflow.py`, `core/importer.py`, `core/comparison.py`, `routes/remediation.py` |
 
-The **Traceability** page (admin menu) maps FR1–FR7 and the seven proposal objectives to the screens that demonstrate them, with links.
+`docs/THESIS_GUIDE.md` (section 9.1) maps FR1–FR7 and the seven proposal objectives to the screens that demonstrate them.
 
 **Security of the application itself:**
 - salted PBKDF2 password hashes, a password policy and account lock-out
@@ -134,20 +134,19 @@ core/
   metrics_export.py    evaluation metrics as CSV / XLSX
   comparison.py        two-scan comparison for one asset (Objective 7)
   methodology.py       justification and references for the risk model
-  traceability.py      requirements and objectives -> screens
   timeutil.py          UTC storage, local-time display
   database.py          SQLite connection, schema, cache invalidation
   security.py          authentication, RBAC, CSRF, CSP, audit
   schema.sql           database schema
 routes/                one Flask blueprint per area (dashboard, findings, assets, vulnerabilities,
                        remediation, imports, intel, reports incl. scan comparison and metrics export,
-                       admin incl. risk model and traceability, auth)
+                       admin incl. risk model, auth)
 templates/             Jinja2 pages (_macros.html holds the reusable components)
 static/css/style.css   design system: light theme by default, optional dark theme
 static/js/app.js       charts, theme switch, sidebar, Kanban, calculator, CVSS builder
 scripts/               dataset generator and demo seeding
 data/                  dataset, NVD/EPSS/KEV snapshots, sample import files
 tests/test_system.py   automated tests (engine, CVSS, workflow, importer, enrichment, web security)
-tests/test_improvements.py  sign-in, time zone, scan labels, dashboard, Nmap, comparison, exports, traceability
+tests/test_improvements.py  sign-in, time zone, scan labels, dashboard, Nmap, comparison, exports
 docs/THESIS_GUIDE.md   architecture, ERD, model and the screenshots to use in the thesis
 ```

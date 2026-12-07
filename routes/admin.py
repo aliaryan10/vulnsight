@@ -1,7 +1,7 @@
 """routes/admin.py - Risk-model settings & calculator, users (approval) and audit log."""
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
-from core import methodology, traceability
+from core import methodology
 from core import analytics
 from core import reference as ref
 from core.database import get_db
@@ -198,9 +198,3 @@ def user_action(user_id, action):
     flash(msg, "success")
     return redirect(url_for("admin.users"))
 
-
-@bp.route("/traceability")
-@role_required("admin")
-def traceability_matrix():
-    """Requirements traceability: FR1-FR7 and the proposal objectives -> screens that show them."""
-    return render_template("admin/traceability.html", frs=traceability.FUNCTIONAL, objectives=traceability.OBJECTIVES)

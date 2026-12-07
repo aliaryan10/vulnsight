@@ -308,7 +308,6 @@ Run with `python -m unittest -v`. All **63 tests** pass (38 in `tests/test_syste
 | MethodologyTests (2) | weights match the engine; page and guide cite all six sources | FR3 |
 | ScanComparisonTests (2) | fixed / still open / new, risk before and after, CSV | FR7 |
 | MetricsExportTests (2) | evaluation metrics as CSV and as a five-sheet Excel workbook | FR6, FR7 |
-| TraceabilityTests (2) | every FR and objective listed, every link loads, admin only | all |
 
 ## 8. Evaluation (Reports & Evaluation page)
 
@@ -340,7 +339,34 @@ Exact figures depend on the day you seed, because dates are relative to today.
 | FR7 reassessment | `workflow.py`: `verify_finding()`; rescan section of `run_import()`; `comparison.py`: `compare()` | Reassessment page, Scan comparison |
 | Evaluation export | `metrics_export.py`: `collect()`, `to_xlsx()` | Reports page, the Excel workbook |
 | Methodology | `methodology.py` | Risk Model → Methodology & references |
-| Traceability | `traceability.py` | Traceability page (admin) |
 | Security | `security.py`: `authenticate()`, CSRF check, security headers | Sign in / Request access, Users (approval), Audit log |
 | Dataset | `generate_dataset.py`: `TYPE_SPEC`, `HUMAN_ROLES`, `CATEGORIES` | `data/assets.csv` in Excel |
 | Testing | `test_owner_role_changes_priority`, `test_rescan_closes_and_reopens` | terminal output of the test run |
+
+### 9.1 Requirements traceability
+
+How each functional requirement and each proposal objective is demonstrated in the system. The paths are relative to the running application (for example `http://127.0.0.1:5000/findings/`).
+
+**Functional requirements**
+
+| ID | Requirement | Shown in | Code |
+|---|---|---|---|
+| **FR1** | **Data collection & integration**: Import vulnerability findings and asset data from synthetic datasets and controlled tools. | Import Center (`/import/`)<br>Scan history: scheduled scans and lab scans (Lab scan badge) (`/import/`)<br>Nmap discovery sets exposure and links services (`/assets/`) | `core/importer.py, routes/imports.py` |
+| **FR2** | **Analysis & enrichment**: Enrich vulnerabilities with NVD, FIRST EPSS and CISA KEV; calculate CVSS v3.1. | Threat Intelligence (`/intel/`)<br>Vulnerability catalogue (`/vulnerabilities/`)<br>Add vulnerability (NVD lookup / CVSS builder) (`/vulnerabilities/new`) | `core/enrichment.py, core/cvss.py, routes/intel.py` |
+| **FR3** | **Risk-based prioritisation**: Score each finding with technical severity and contextual factors; assign priority and SLA. | Risk Model, calculator and methodology (`/risk-model`)<br>Findings ranked by risk (`/findings/?status=active`) | `core/risk_engine.py, core/methodology.py` |
+| **FR4** | **Asset & vulnerability management**: Manage assets with owner and business context, the vulnerability catalogue and findings. | Assets (`/assets/`)<br>Vulnerabilities (`/vulnerabilities/`)<br>Findings (`/findings/`) | `routes/assets.py, routes/vulnerabilities.py, routes/findings.py` |
+| **FR5** | **Remediation tracking**: Track findings from identification to closure with assignment, SLA and history. | Remediation board (`/remediation/`)<br>Overdue findings (`/findings/?overdue=1`) | `core/workflow.py, routes/remediation.py` |
+| **FR6** | **Dashboard & reporting**: Show risk levels, affected assets and remediation progress; produce reports. | Dashboard (`/`)<br>Reports & Evaluation (`/reports/`)<br>Executive summary (`/reports/executive`) | `core/analytics.py, routes/dashboard.py, routes/reports.py` |
+| **FR7** | **Verification & reassessment**: Reassess remediated findings by retest or rescan; measure before and after. | Reassessment (`/remediation/reassessment`)<br>Scan comparison (`/reports/compare`)<br>Evaluation metrics (Excel) (`/reports/metrics.xlsx`) | `core/workflow.py, core/importer.py, core/comparison.py` |
+
+**Proposal objectives**
+
+| ID | Objective | Requirements | Evidence |
+|---|---|---|---|
+| **O1** | Research vulnerability management, vulnerability assessment and risk-based prioritisation approaches. | FR3 | Methodology & references (`/risk-model#methodology`)<br>Thesis guide: docs/THESIS_GUIDE.md section 3.1 |
+| **O2** | Design and develop a centralised system for managing vulnerability findings across multiple assets. | FR1, FR4 | Findings (500,000) (`/findings/`)<br>Assets (10,000) (`/assets/`) |
+| **O3** | Develop a risk-based prioritisation method that considers technical severity together with relevant contextual risk factors. | FR3 | Risk Model (`/risk-model`)<br>CVSS vs risk priority (`/reports/`) |
+| **O4** | Collect, import and analyse vulnerability findings from synthetic datasets and controlled cybersecurity tools. | FR1, FR2 | Import Center (CSV, JSON, Nmap, OpenVAS) (`/import/`)<br>Threat Intelligence (`/intel/`) |
+| **O5** | Provide a remediation workflow for tracking vulnerabilities from identification until resolution and verification. | FR5, FR7 | Remediation board (`/remediation/`)<br>Reassessment (`/remediation/reassessment`) |
+| **O6** | Develop a security dashboard that provides clear information about vulnerabilities, risk levels, affected assets and remediation progress. | FR6 | Dashboard (`/`)<br>Executive summary (`/reports/executive`) |
+| **O7** | Reassess selected remediated vulnerabilities and evaluate the system using before-and-after results. | FR7, FR6 | Scan comparison (`/reports/compare`)<br>Reports & Evaluation (`/reports/`)<br>Evaluation metrics (CSV) (`/reports/metrics.csv`) |

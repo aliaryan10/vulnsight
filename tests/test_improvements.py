@@ -11,7 +11,6 @@ Groups
   MethodologyTests    Risk Model page and thesis guide cite the sources and justify every weight
   ScanComparisonTests baseline vs rescan for one asset: fixed / still open / new, risk, CSV
   MetricsExportTests  evaluation metrics as CSV and XLSX from the Reports page
-  TraceabilityTests   FR1-FR7 and the 7 objectives link to working pages (admin only)
 """
 import io
 import os
@@ -389,36 +388,6 @@ class MetricsExportTests(unittest.TestCase):
         names = zipfile.ZipFile(io.BytesIO(r.data)).namelist()
         self.assertEqual(sum(n.startswith("xl/worksheets/sheet") for n in names), 5)
         self.assertEqual(login(self.app).get("/reports/metrics.pdf").status_code, 404)
-
-
-class TraceabilityTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.app, cls.tmp = make_app()
-        conn = database.connect(cls.app.config["DATABASE"])
-        run_import(conn, "f.csv", b"hostname,title,cvss_score\nh1,T,5\n", "t")
-        conn.close()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
-
-    def test_matrix_complete_and_links_work(self):
-        c = login(self.app)
-        html = c.get("/traceability").text
-        for i in range(1, 8):
-            self.assertIn(f">FR{i}<", html)
-            self.assertIn(f">O{i}<", html)
-        links = set(re.findall(r'href="(/[^"#]*)', html.split('<main', 1)[-1]))
-        self.assertGreater(len(links), 10)
-        for url in links:
-            if url.startswith("/static") or url == "/logout":
-                continue
-            self.assertEqual(c.get(url.replace("&amp;", "&")).status_code, 200, url)
-
-    def test_admin_only(self):
-        self.assertEqual(login(self.app, "viewer", "Viewer@123").get("/traceability").status_code, 403)
-
 
 if __name__ == "__main__":
     unittest.main()
