@@ -263,7 +263,13 @@ A finding can **only** reach *Closed* through `verify_finding()`: a manual retes
 | Vulnerabilities | 5,000 | 1,000 real CVEs (NVD data, EPSS, 52 in CISA KEV) and 4,000 synthetic vulnerabilities (44 fictional products, 39 configuration checks) |
 | Findings | 500,000 | matched to software plausible for each asset type; no CVE appears before its publication date; 13 scans, four weeks apart |
 
-The seeding script simulates a year of remediation: higher priorities are fixed faster, about 7% of fixes fail verification and are reopened, and rescans verify fixes. This produces real history (about 1 million events), about 260,000 reassessments, MTTR, SLA compliance and the before/after figures.
+The seeding script simulates a year of remediation of a programme that is working. Time to fix is drawn around a share of each priority's SLA, so about 80% of fixes meet the SLA and about 20% of active findings are overdue. Active findings fall from about 143,000 after the baseline scan to about 42,000 today. About 7% of fixes fail verification and are reopened; fixes are verified by a manual retest or by the next monthly rescan. This produces real history (about 1.9 million events), about 490,000 reassessments, MTTR, SLA compliance and the before/after figures.
+
+**Honest labelling.** The 13 scans are generated, so their source is shown as **Synthetic dataset** (badge *Synthetic*). Files imported from the lab keep their real source (Nmap, Greenbone/OpenVAS) and show a **Lab scan** badge.
+
+**Time zone.** Timestamps are stored in UTC and shown in `config.TIMEZONE` (Asia/Bahrain, UTC+3). Calendar dates such as SLA due dates are not shifted.
+
+**Nmap discovery and prioritisation.** An Nmap import sets each host's *last scanned* and *last discovered* dates. It derives exposure from the address and open ports: a public address is Internet-facing, an address in `DMZ_SUBNETS` is DMZ, any other private address is Internal, and a host with no open ports is Isolated. Nmap can raise an asset's exposure but never lowers one an analyst set. Each open port is then linked to the asset's findings on that port, and the findings are rescored (`core/importer.py: exposure_from_scan, nmap_feed`).
 
 ## 6. Security of the application
 
@@ -283,7 +289,7 @@ The seeding script simulates a year of remediation: higher priorities are fixed 
 
 ## 7. Testing (`tests/test_system.py`)
 
-Run with `python -m unittest -v`. All **38 tests** pass.
+Run with `python -m unittest -v`. All **63 tests** pass (38 in `tests/test_system.py`, 25 in `tests/test_improvements.py`).
 
 | Group | Examples | Requirement |
 |---|---|---|
@@ -293,16 +299,31 @@ Run with `python -m unittest -v`. All **38 tests** pass.
 | ImporterTests (6) | CSV detection, de-duplication, OpenVAS and Nmap parsing, **XXE blocked**, rescan closes and reopens | FR1, FR7 |
 | EnrichmentTests (2) | NVD API 2.0 and KEV parsing | FR2 |
 | WebSecurityTests (9) | login required, wrong password, CSRF, viewer gets 403, headers, all pages load, **exact finding-ID search**, registration needs approval, calculator API | Security, FR4, FR6 |
+| SignInPageTests (3) | monitoring notice, no demo accounts on the page, request-access page matches, default accounts in the README | Security |
+| TimezoneTests (5) | UTC → Asia/Bahrain, date-only values unchanged, zone configurable, scan history sorted by real time | FR6 |
+| ScanLabelTests (2) | generated scans labelled *Synthetic dataset*, lab imports *Lab scan* | FR1 |
+| DashboardTests (3) | highest-risk assets by P1 then max risk, total-risk toggle, "None of the 15" wording | FR6 |
+| NmapFeedTests (3) | exposure rules, last scanned/discovered, service linked to finding, rescored, exposure never lowered | FR1, FR3 |
+| AssetPageTests (1) | "Not assigned" owner, inactive controls, zero deduction explained | FR4 |
+| MethodologyTests (2) | weights match the engine; page and guide cite all six sources | FR3 |
+| ScanComparisonTests (2) | fixed / still open / new, risk before and after, CSV | FR7 |
+| MetricsExportTests (2) | evaluation metrics as CSV and as a five-sheet Excel workbook | FR6, FR7 |
+| TraceabilityTests (2) | every FR and objective listed, every link loads, admin only | all |
 
 ## 8. Evaluation (Reports & Evaluation page)
 
 These are the numbers for the evaluation chapter. They are reproducible because `seed-demo` uses a fixed seed:
 
-* **Severity × priority matrix:** about 79% of active findings change level once context is applied.
-* **Top-ranking comparison:** only 0 of the top 15 findings are the same in the CVSS ranking and the risk ranking. When you take as many findings from the top as there are active known-exploited findings, those ranked by risk include **32.9%** of the known-exploited ones, while CVSS ranking includes only **4.2%**.
+* **Severity × priority matrix:** about 80% of active findings change level once context is applied (mostly de-escalated: about 1,000 escalated and 32,700 de-escalated of 42,400).
+* **Top-ranking comparison:** none of the top 15 findings are the same in the CVSS ranking and the risk ranking. When you take as many findings from the top as there are active known-exploited findings, those ranked by risk include **41.5%** of the known-exploited ones, while CVSS ranking includes only **3.6%**.
 * **Owner-role effect:** executives and administrators average a higher risk than interns for comparable vulnerabilities.
-* **Before/after (baseline cohort):** risk reduced by about 64%, P1 by about 95%, and KEV findings by about 95%.
+* **Before/after (baseline cohort):** more than 99% of the baseline findings, their risk, P1 and KEV findings have been remediated and verified.
+* **Remediation performance:** MTTR about 45 days, SLA compliance about 83%, about 23% of active findings overdue, risk reduction about 92%.
 * **Verification:** about 93% of fixes pass verification the first time. Failed fixes are reopened automatically.
+* **Per asset:** the **Scan comparison** page shows, for any asset, what was fixed, what is still open and what is new between the baseline and a later scan, with risk before and after (Objective 7).
+* **Export:** *Metrics CSV* and *Metrics Excel* on the Reports page contain all of the above as tables for the thesis.
+
+Exact figures depend on the day you seed, because dates are relative to today.
 
 ## 9. What to screenshot for each chapter
 
@@ -316,7 +337,10 @@ These are the numbers for the evaluation chapter. They are reproducible because 
 | FR4 management | `routes/findings.py`: `interpret_search()`, `build_filters()` | Findings list, Assets list, Vulnerability catalogue |
 | FR5 workflow | `workflow.py`: `ALLOWED_TRANSITIONS`, `change_status()` | Remediation board |
 | FR6 dashboard | `analytics.py`: `kpis()`, `severity_priority()`; `app.js`: `dashboard()` | Dashboard (light and dark) |
-| FR7 reassessment | `workflow.py`: `verify_finding()`; rescan section of `run_import()` | Reassessment page |
-| Security | `security.py`: `authenticate()`, CSRF check, security headers | Login / Create account, Users (approval), Audit log |
+| FR7 reassessment | `workflow.py`: `verify_finding()`; rescan section of `run_import()`; `comparison.py`: `compare()` | Reassessment page, Scan comparison |
+| Evaluation export | `metrics_export.py`: `collect()`, `to_xlsx()` | Reports page, the Excel workbook |
+| Methodology | `methodology.py` | Risk Model → Methodology & references |
+| Traceability | `traceability.py` | Traceability page (admin) |
+| Security | `security.py`: `authenticate()`, CSRF check, security headers | Sign in / Request access, Users (approval), Audit log |
 | Dataset | `generate_dataset.py`: `TYPE_SPEC`, `HUMAN_ROLES`, `CATEGORIES` | `data/assets.csv` in Excel |
 | Testing | `test_owner_role_changes_priority`, `test_rescan_closes_and_reopens` | terminal output of the test run |

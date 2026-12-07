@@ -14,13 +14,15 @@ improvement can be measured before and after.
 
 | # | Requirement | What the system does | Main code |
 |---|---|---|---|
-| FR1 | Data collection & integration | Import CSV (findings or assets), JSON, **Greenbone/OpenVAS XML** and **Nmap XML**; auto-detects the format; matches assets and vulnerabilities; every import is a recorded scan | `core/importer.py`, `routes/imports.py` |
+| FR1 | Data collection & integration | Import CSV (findings or assets), JSON, **Greenbone/OpenVAS XML** and **Nmap XML**; auto-detects the format; matches assets and vulnerabilities; every import is a recorded scan. Generated scans are labelled **Synthetic**, real imports **Lab scan**. **Nmap discovery** sets each host's last-scanned/last-discovered date, derives its exposure from its address and open ports, links open ports to the asset's findings and rescores them | `core/importer.py`, `routes/imports.py` |
 | FR2 | Analysis & enrichment | **NVD API 2.0** (description, CVSS vector, CWE, vendor/product), **FIRST EPSS** (exploitation probability) and **CISA KEV**, each online with an offline fallback; CVSS v3.1 calculator | `core/enrichment.py`, `core/cvss.py`, `routes/intel.py` |
-| FR3 | Risk-based prioritisation | Six-component model plus guard-rails gives a score from 0 to 100, a priority from P1 to P4, an SLA due date, a full explanation and evidence gaps. Admins can tune it, and a live calculator shows the effect | `core/risk_engine.py`, `routes/admin.py` |
+| FR3 | Risk-based prioritisation | Six-component model plus guard-rails gives a score from 0 to 100, a priority from P1 to P4, an SLA due date, a full explanation and evidence gaps. Admins can tune it, and a live calculator shows the effect. A **Methodology & references** section justifies every weight and rule (CVSS v3.1, FIRST EPSS, CISA KEV, BOD 22-01, CISA SSVC, NIST SP 800-40 Rev. 4) | `core/risk_engine.py`, `core/methodology.py`, `routes/admin.py` |
 | FR4 | Asset & vulnerability management | 10,000 assets with owner and business context; a 5,000-entry **vulnerability catalogue** with an intelligence view and **Add Vulnerability** (NVD lookup or CVSS builder); findings list with exact-ID search, filters, sorting, bulk actions and CSV/JSON export | `routes/assets.py`, `routes/vulnerabilities.py`, `routes/findings.py` |
 | FR5 | Remediation tracking | Workflow Open → In Progress → Fixed → Retest → Closed, a drag-and-drop **Kanban board**, team assignment, SLA and overdue tracking, team workload and full history | `core/workflow.py`, `routes/remediation.py` |
-| FR6 | Dashboard & reporting | KPIs, trend, priority mix, CVSS-vs-risk evaluation, owner-role analysis, printable **executive summary** | `core/analytics.py`, `routes/dashboard.py`, `routes/reports.py` |
-| FR7 | Verification & reassessment | A manual retest or a **rescan import** closes verified fixes and reopens failed ones; reassessment log; before/after evidence from the baseline scan | `core/workflow.py`, `core/importer.py`, `routes/remediation.py` |
+| FR6 | Dashboard & reporting | KPIs, 12-month trend, priority mix, highest-risk assets (by P1 count then highest single risk, or by total risk), CVSS-vs-risk evaluation, owner-role analysis, printable **executive summary**, **evaluation metrics export (CSV and Excel)** | `core/analytics.py`, `core/metrics_export.py`, `routes/dashboard.py`, `routes/reports.py` |
+| FR7 | Verification & reassessment | A manual retest or a **rescan import** closes verified fixes and reopens failed ones; reassessment log; before/after evidence from the baseline scan; **Scan comparison** of two scans for one asset (fixed / still open / new, risk before and after, CSV) | `core/workflow.py`, `core/importer.py`, `core/comparison.py`, `routes/remediation.py` |
+
+The **Traceability** page (admin menu) maps FR1–FR7 and the seven proposal objectives to the screens that demonstrate them, with links.
 
 **Security of the application itself:**
 - salted PBKDF2 password hashes, a password policy and account lock-out
@@ -36,8 +38,9 @@ improvement can be measured before and after.
 |---|---|
 | Backend | Python 3.12, Flask 3.1 (blueprints) |
 | Database | SQLite (WAL mode, indexed for 500,000 findings, cached analytics) |
-| Frontend | HTML, CSS (light theme by default, with an optional dark theme), Bootstrap 5.3, Bootstrap Icons, Chart.js 4.4, all served locally |
+| Frontend | HTML, CSS (light theme by default, with an optional dark theme; solid navy sidebar), Bootstrap 5.3, Bootstrap Icons, Chart.js 4.4, system fonts, all served locally |
 | Data sources | Synthetic dataset generator, NVD API 2.0, FIRST EPSS API, CISA KEV JSON, Greenbone/OpenVAS, Nmap |
+| Export | CSV, JSON and Excel (`xlsxwriter`) |
 
 ## 3. Installation (Windows 11)
 
@@ -53,7 +56,7 @@ flask --app app seed-demo
 python app.py
 ```
 
-Open <http://127.0.0.1:5000>. Accounts:
+Open <http://127.0.0.1:5000>. Default accounts (they are listed only here, not on the sign-in page):
 
 | Username | Password | Role |
 |---|---|---|
@@ -61,7 +64,7 @@ Open <http://127.0.0.1:5000>. Accounts:
 | `analyst` | `Analyst@123` | Import, triage, remediate and verify |
 | `viewer` | `Viewer@123` | Read-only |
 
-New people can use **Create account** on the sign-in page. Their account stays *pending* until an admin approves it under **Users**.
+New people can use **Request access** on the sign-in page. Their account stays *pending* until an admin approves it under **Users**. Change the default passwords before using the system anywhere other than a lab.
 
 Useful commands:
 
@@ -69,11 +72,31 @@ Useful commands:
 flask --app app seed-demo            :: regenerate the dataset and rebuild the database
 flask --app app recalc               :: rescore every finding with the current model
 flask --app app sync-intel           :: refresh KEV, EPSS and NVD (use --offline for the bundled snapshots)
-python -m unittest -v                :: run the 38 automated tests
+python -m unittest -v                :: run the 63 automated tests
 python scripts/export_excel.py       :: export the whole dataset with risk scores to VulnSight_Dataset.xlsx
 ```
 
 **Optional:** set `NVD_API_KEY` in the environment to raise the NVD rate limit.
+
+### Settings in `config.py`
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `TIMEZONE` | `Asia/Bahrain` | Time zone used to display every date and time (UTC+3). Timestamps are stored in UTC; SLA "today" uses this zone. Any IANA name works, e.g. `UTC` or `Europe/London`. The `tzdata` package supplies the zone database on Windows |
+| `DMZ_SUBNETS` | `172.20.0.0/16` | Hosts found by Nmap in these subnets are classed as DMZ |
+| `PUBLIC_SUBNETS` | documentation ranges (`203.0.113.0/24` …) | Treated as public (Internet-facing) in addition to real public addresses; the synthetic dataset uses these ranges instead of real public IPs |
+| `ALLOW_REGISTRATION` | `1` | Show **Request access** on the sign-in page |
+
+Each can also be set as an environment variable of the same name.
+
+### Exports
+
+| Where | What |
+|---|---|
+| Findings, Assets, Vulnerabilities | Filtered list as CSV (findings also JSON) |
+| Reports & Evaluation → **Metrics CSV / Metrics Excel** | Escalated / de-escalated vs CVSS, re-prioritised %, risk reduction, MTTR, time to verify, SLA compliance and overdue, fix success rate, KEV recall, baseline-vs-today table, CVSS × priority matrix, risk by business function, monthly reassessments |
+| **Scan comparison** → Export CSV | Every finding of the asset grouped as fixed, still open or new |
+| `python scripts/export_excel.py` | The whole dataset with risk scores |
 
 ## 4. The dataset
 
@@ -83,21 +106,23 @@ python scripts/export_excel.py       :: export the whole dataset with risk score
 |---|---|---|
 | `assets.csv` | 10,000 | 29 asset types in 6 device classes, 21 owner roles, privilege, 21 business functions, 7 environments, criticality, data sensitivity, exposure, EDR/WAF/segmentation state |
 | `vulnerabilities.csv` | 5,000 | **1,000 real CVEs** with NVD data, EPSS and CISA KEV (52 known exploited), plus **4,000 synthetic** vulnerabilities in 44 fictional products and 39 configuration checks |
-| `findings.csv` | 500,000 | Findings matched to software that is plausible on each asset type. A CVE never appears before its publication date. Findings are spread over 13 scans, four weeks apart |
-| `scans.csv` | 13 | The baseline scan, then scheduled scans |
+| `findings.csv` | 500,000 | Findings matched to software that is plausible on each asset type. A CVE never appears before its publication date. Findings are spread over 13 scans, four weeks apart; most of the existing backlog is already present at the baseline scan |
+| `scans.csv` | 13 | The baseline scan, then monthly scans. They are generated, so the system labels their source **Synthetic dataset**; real imports keep their own source (Nmap, Greenbone/OpenVAS) and show a **Lab scan** badge |
 
-`scripts/seed_demo.py` loads these files and **simulates one year of remediation**:
-- higher priorities are fixed faster
+`scripts/seed_demo.py` loads these files and **simulates one year of remediation** of a programme that is working:
+- time to fix is drawn around a share of each priority's SLA, so about **80% of fixes meet the SLA** (shown as SLA compliance, 75–85%)
+- only a small share of findings is never fixed, so about **20% of active findings are overdue** (15–25%)
+- active findings and open risk **fall over the year** (about 143,000 → 42,000 findings and 7.8 M → 2.1 M risk points)
 - about 7% of fixes fail verification and are reopened
-- rescans verify fixes automatically
+- most fixes are verified by a manual retest, the rest by the next monthly rescan
 
-The result contains real history, reassessments and before/after evidence.
+The tuning constants (`BACKLOG`, `SPEED`, `TTF_SIGMA`, `MANUAL_SHARE`, `VERIFY_FAIL`) are at the top of the script. Dates are relative to the day you seed, so the figures move slightly from day to day.
 
 ## 5. Project structure
 
 ```
 app.py                 application factory, template helpers, CLI commands
-config.py              settings (feeds, upload limits, page size)
+config.py              settings (feeds, upload limits, page size, time zone, Nmap subnets)
 core/
   risk_engine.py       contextual risk model (FR3)
   cvss.py              CVSS v3.1 base-score calculator
@@ -106,16 +131,23 @@ core/
   enrichment.py        NVD, EPSS, CISA KEV clients with offline fallback (FR2)
   workflow.py          remediation state machine and verification (FR5, FR7)
   analytics.py         KPIs, distributions, evaluation metrics (FR6), cached
+  metrics_export.py    evaluation metrics as CSV / XLSX
+  comparison.py        two-scan comparison for one asset (Objective 7)
+  methodology.py       justification and references for the risk model
+  traceability.py      requirements and objectives -> screens
+  timeutil.py          UTC storage, local-time display
   database.py          SQLite connection, schema, cache invalidation
   security.py          authentication, RBAC, CSRF, CSP, audit
   schema.sql           database schema
 routes/                one Flask blueprint per area (dashboard, findings, assets, vulnerabilities,
-                       remediation, imports, intel, reports, admin, auth)
+                       remediation, imports, intel, reports incl. scan comparison and metrics export,
+                       admin incl. risk model and traceability, auth)
 templates/             Jinja2 pages (_macros.html holds the reusable components)
 static/css/style.css   design system: light theme by default, optional dark theme
 static/js/app.js       charts, theme switch, sidebar, Kanban, calculator, CVSS builder
 scripts/               dataset generator and demo seeding
 data/                  dataset, NVD/EPSS/KEV snapshots, sample import files
-tests/test_system.py   automated tests
+tests/test_system.py   automated tests (engine, CVSS, workflow, importer, enrichment, web security)
+tests/test_improvements.py  sign-in, time zone, scan labels, dashboard, Nmap, comparison, exports, traceability
 docs/THESIS_GUIDE.md   architecture, ERD, model and the screenshots to use in the thesis
 ```
