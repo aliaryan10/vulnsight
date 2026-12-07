@@ -119,7 +119,7 @@ def load_kev(conn, data_dir) -> int:
 
 # ---- 4. Remediation simulation -------------------------------------------------------
 def simulate(conn, rng, now: datetime) -> dict:
-    scans = [(r[0], datetime.fromisoformat(r[1])) for r in conn.execute("SELECT id, imported_at FROM scans ORDER BY imported_at")]
+    scans = [(r[0], datetime.fromisoformat(r[1])) for r in conn.execute("SELECT id, imported_at FROM scans ORDER BY datetime(imported_at), id")]
     scan_dates = [d for _, d in scans]
     model = risk_engine.load_model(conn)
     rows = conn.execute("""SELECT f.id, f.priority, f.first_seen, f.risk_score, a.device_class

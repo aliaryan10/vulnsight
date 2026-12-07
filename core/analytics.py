@@ -19,6 +19,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from . import reference as ref
+from .timeutil import local_today
 from .database import cached
 from .workflow import STATUSES
 
@@ -31,7 +32,8 @@ SEVERITY_TO_BAND = {"Critical": "P1", "High": "P2", "Medium": "P3", "Low": "P4",
 
 
 def _today() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    """Today's date in the display time zone, so 'overdue' matches what users see."""
+    return local_today()
 
 
 def _one(conn, sql, params=()):
@@ -219,8 +221,8 @@ def trend(conn) -> dict:
 
 # ---- Before vs after (baseline cohort) ------------------------------------------------------
 def _before_after(conn) -> dict:
-    baseline = conn.execute("SELECT * FROM scans WHERE scan_type = 'baseline' ORDER BY imported_at LIMIT 1").fetchone() \
-        or conn.execute("SELECT * FROM scans ORDER BY imported_at LIMIT 1").fetchone()
+    baseline = conn.execute("SELECT * FROM scans WHERE scan_type = 'baseline' ORDER BY datetime(imported_at), id LIMIT 1").fetchone() \
+        or conn.execute("SELECT * FROM scans ORDER BY datetime(imported_at), id LIMIT 1").fetchone()
     if baseline is None:
         return {}
     r = conn.execute(f"""

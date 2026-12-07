@@ -24,7 +24,7 @@ TEMPLATES = {   # downloadable example files (live in data/samples)
 @bp.route("/")
 @login_required
 def index():
-    scans = get_db().execute("SELECT * FROM scans ORDER BY imported_at DESC, id DESC LIMIT 30").fetchall()
+    scans = get_db().execute("SELECT * FROM scans ORDER BY datetime(imported_at) DESC, id DESC LIMIT 30").fetchall()
     return render_template("imports/index.html", scans=scans, templates=TEMPLATES)
 
 

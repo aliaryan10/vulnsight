@@ -18,7 +18,7 @@ def index():
                            trend=analytics.trend(conn), sp=analytics.severity_priority(conn),
                            intel=analytics.intel_coverage(conn), top_assets=analytics.top_assets(conn, 8),
                            top_findings=analytics.top_findings(conn, 8),
-                           recent_scans=conn.execute("SELECT * FROM scans ORDER BY imported_at DESC LIMIT 4").fetchall())
+                           recent_scans=conn.execute("SELECT * FROM scans ORDER BY datetime(imported_at) DESC, id DESC LIMIT 4").fetchall())
 
 
 @bp.route("/search")

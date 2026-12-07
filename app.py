@@ -12,13 +12,12 @@ Command-line tools (flask --app app <command>):
     sync-intel    refresh CISA KEV, FIRST EPSS and pending NVD records (live, with offline fallback)
 """
 import os
-from datetime import datetime, timezone
 
 import click
 from flask import Flask, g, render_template
 
 from config import Config
-from core import database, security
+from core import database, security, timeutil
 from core import reference as ref
 from core.risk_engine import CRITICALITY_LABELS, PRIORITY_LABELS, Model, save_model
 
@@ -73,7 +72,9 @@ def register_template_helpers(app: Flask) -> None:
             "PRIORITY_LABELS": PRIORITY_LABELS,
             "REF": ref,
             "csp_nonce": g.get("csp_nonce", ""),
-            "today": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            "today": timeutil.local_today(),
+            "now": timeutil.local_now(),
+            "TZ_LABEL": timeutil.tz_label(),
             "nav_counts": nav_counts() if g.get("user") else {},
         }
 
@@ -89,16 +90,22 @@ def register_template_helpers(app: Flask) -> None:
 
     @app.template_filter("date")
     def format_date(value, fmt="%d %b %Y"):
+        """Calendar date. Timestamps (UTC) are converted to the local zone first;
+        date-only values (due dates, publication dates) are shown as stored."""
         if not value:
             return "—"
-        try:
-            return datetime.fromisoformat(str(value)[:19]).strftime(fmt)
-        except ValueError:
-            return value
+        dt = timeutil.to_local(value) if timeutil.has_time(value) else timeutil.parse_utc(value)
+        return dt.strftime(fmt) if dt else value
 
     @app.template_filter("datetime")
     def format_datetime(value):
-        return format_date(value, "%d %b %Y, %H:%M")
+        """Date and time in the local zone, e.g. 06 Dec 2026, 14:05."""
+        if not value:
+            return "—"
+        if not timeutil.has_time(value):
+            return format_date(value)
+        dt = timeutil.to_local(value)
+        return dt.strftime("%d %b %Y, %H:%M") if dt else value
 
     @app.template_filter("slug")
     def slug(value):

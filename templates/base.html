@@ -62,7 +62,7 @@
       {{ nav('admin.audit_log', url_for('admin.audit_log'), 'journal-text', 'Audit Log', exact=true) }}
     </nav>
     {% endif %}
-    <div class="sidebar-foot">{{ APP_NAME }} 2.0 · synthetic data</div>
+    <div class="sidebar-foot">{{ APP_NAME }} 2.0 · synthetic data<br><span title="Change TIMEZONE in config.py">Times: {{ TZ_LABEL }}</span></div>
   </aside>
 
   <div class="main">

@@ -42,6 +42,12 @@ class Config:
                     "known_exploited_vulnerabilities.json")
     FEED_TIMEOUT = 20                             # Seconds before a feed request gives up
 
+    # ---- Time zone -----------------------------------------------------------
+    # Timestamps are stored in UTC and shown in this zone (IANA name). Bahrain is UTC+3
+    # all year. UTC_OFFSET_FALLBACK is used only if the tz database is unavailable.
+    TIMEZONE = os.environ.get("TIMEZONE", "Asia/Bahrain")
+    UTC_OFFSET_FALLBACK = 3
+
     # ---- UI ------------------------------------------------------------------
     PAGE_SIZE = 25
     ALLOW_REGISTRATION = os.environ.get("ALLOW_REGISTRATION", "1") == "1"   # self-service sign-up (admin approval)
