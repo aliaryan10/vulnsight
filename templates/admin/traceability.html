@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Requirements traceability{% endblock %}
+{% block content %}
+{{ ui.page_head('Requirements traceability', 'Where each requirement and proposal objective is shown in the system.') }}
+
+<div class="card-x mb-3"><div class="card-head"><h2>Functional requirements</h2></div>
+  <div class="table-wrap"><table class="table-x compact">
+    <thead><tr><th>ID</th><th>Requirement</th><th>Shown in</th><th>Code</th></tr></thead>
+    <tbody>{% for code, name, text, links, src in frs %}
+      <tr id="{{ code }}"><td class="fw-bold text-nowrap">{{ code }}</td>
+        <td><div class="fw-semibold">{{ name }}</div><div class="small text-2">{{ text }}</div></td>
+        <td class="small">{% for label, ep, args in links %}<div><a href="{{ url_for(ep, **args) }}">{{ label }}</a></div>{% endfor %}</td>
+        <td class="small mono text-3">{{ src }}</td></tr>{% endfor %}</tbody>
+  </table></div></div>
+
+<div class="card-x"><div class="card-head"><h2>Proposal objectives</h2></div>
+  <div class="table-wrap"><table class="table-x compact">
+    <thead><tr><th>ID</th><th>Objective</th><th>Requirements</th><th>Evidence</th></tr></thead>
+    <tbody>{% for code, text, reqs, links in objectives %}
+      <tr><td class="fw-bold text-nowrap">{{ code }}</td><td class="small">{{ text }}</td>
+        <td class="small text-nowrap">{% for r in reqs %}<a href="#{{ r }}">{{ r }}</a>{{ ', ' if not loop.last }}{% endfor %}</td>
+        <td class="small">{% for label, ep, args, anchor in links %}<div>{% if ep %}<a href="{{ url_for(ep, **args) }}{{ '#' ~ anchor if anchor }}">{{ label }}</a>{% else %}<span class="text-2">{{ label }}</span>{% endif %}</div>{% endfor %}</td></tr>{% endfor %}</tbody>
+  </table></div></div>
+{% endblock %}

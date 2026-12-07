@@ -61,6 +61,7 @@
       <div class="nav-label">Administration</div>
       {{ nav('admin.users', url_for('admin.users'), 'people', 'Users', exact=true, count=nav_counts.pending_users, warn=true) }}
       {{ nav('admin.audit_log', url_for('admin.audit_log'), 'journal-text', 'Audit Log', exact=true) }}
+      {{ nav('admin.traceability_matrix', url_for('admin.traceability_matrix'), 'diagram-3', 'Traceability', exact=true) }}
     </nav>
     {% endif %}
     <div class="sidebar-foot">{{ APP_NAME }} 2.0 · synthetic data<br><span title="Change TIMEZONE in config.py">Times: {{ TZ_LABEL }}</span></div>
