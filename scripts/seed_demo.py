@@ -17,7 +17,8 @@ Steps
   5. Write data/samples/rescan_sample.csv - a follow-up scan to import live
      (mode "Rescan") during the demo.
 
-Fixed random seeds make the database identical on every run (relative to today).
+Fixed random seeds and a fixed reference date (config.SEED_AS_OF, or --as-of) make the
+database identical on every run.
 """
 from __future__ import annotations
 
@@ -61,7 +62,7 @@ def _none(v):
 
 
 # ---- 1. Bulk load -----------------------------------------------------------------
-def load_csvs(conn, data_dir) -> None:
+def load_csvs(conn, data_dir, now: datetime) -> None:
     conn.executemany(
         """INSERT INTO assets (id, asset_tag, hostname, ip_address, asset_type, device_class, operating_system,
                 site, owner_name, owner_role, privilege_level, business_function, environment, criticality,
@@ -81,11 +82,15 @@ def load_csvs(conn, data_dir) -> None:
         f"INSERT INTO vulnerabilities (id, {', '.join(cols)}) VALUES (?, {', '.join('?' * len(cols))})",
         [(i, *[_none(r[c]) for c in cols]) for i, r in
          enumerate(_rows(os.path.join(data_dir, "vulnerabilities.csv")), start=1)])
-    conn.execute("UPDATE vulnerabilities SET intel_updated = datetime('now') WHERE source = 'NVD'")
+    conn.execute("UPDATE vulnerabilities SET intel_updated = ? WHERE source = 'NVD'", (_ts(now),))
 
     conn.executemany("INSERT INTO scans (id, name, scan_type, source, imported_by, imported_at) VALUES (?, ?, ?, ?, ?, ?)",
                      [(int(r["id"]), r["name"], r["scan_type"], SCAN_SOURCE, "generator",
                        r["imported_at"]) for r in _rows(os.path.join(data_dir, "scans.csv"))])
+    # the inventory and catalogue exist from the baseline scan (not from the moment of seeding)
+    conn.execute("UPDATE assets SET created_at = (SELECT MIN(imported_at) FROM scans), "
+                 "updated_at = (SELECT MIN(imported_at) FROM scans)")
+    conn.execute("UPDATE vulnerabilities SET created_at = (SELECT MIN(imported_at) FROM scans)")
 
     asset_id = {r[0]: r[1] for r in conn.execute("SELECT asset_tag, id FROM assets")}
     vuln_id = {r[0]: r[1] for r in conn.execute("SELECT vuln_ref, id FROM vulnerabilities")}
@@ -107,7 +112,7 @@ def _insert_findings(conn, batch):
                      [(*b, b[-1]) for b in batch])
 
 
-def load_kev(conn, data_dir) -> int:
+def load_kev(conn, data_dir, now: datetime) -> int:
     with open(os.path.join(data_dir, "kev_snapshot.json"), encoding="utf-8") as fh:
         cat = json.load(fh)
     conn.executemany("INSERT OR REPLACE INTO kev_catalog VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -115,7 +120,7 @@ def load_kev(conn, data_dir) -> int:
                        v.get("dateAdded"), v.get("dueDate"), v.get("requiredAction"),
                        v.get("knownRansomwareCampaignUse")) for v in cat["vulnerabilities"]])
     for k, v in (("kev_source", "CISA KEV offline snapshot"), ("kev_catalog_size", len(cat["vulnerabilities"])),
-                 ("kev_last_sync", _ts(datetime.now(timezone.utc))), ("nvd_last_sync", _ts(datetime.now(timezone.utc))),
+                 ("kev_last_sync", _ts(now)), ("nvd_last_sync", _ts(now)),
                  ("epss_last_sync", cat.get("catalogVersion", ""))):
         conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (k, str(v)))
     return len(cat["vulnerabilities"])
@@ -263,19 +268,24 @@ def write_rescan_sample(conn, rng, path) -> int:
     return n
 
 
-def seed(conn, config) -> str:
+def seed(conn, config, as_of: str | datetime | None = None) -> str:
+    """Load the generated CSVs and simulate a year of remediation up to the reference date.
+
+    The simulation clock stops at 18:00 UTC on the reference day (after that day's scan)."""
+    from scripts.generate_dataset import as_of_datetime
     t0 = time.time()
     rng = random.Random(SEED)
     data_dir = config["DATA_DIR"]
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    now = as_of_datetime(as_of or config.get("SEED_AS_OF")).replace(hour=18)
     conn.execute("PRAGMA synchronous = OFF")
-    load_csvs(conn, data_dir)
-    kev = load_kev(conn, data_dir)
+    load_csvs(conn, data_dir, now)
+    kev = load_kev(conn, data_dir, now)
     n = risk_engine.score_findings(conn, refresh=True, commit=False)
     stats = simulate(conn, rng, now)
     add_services(conn)
     risk_engine.refresh_stats(conn)
     conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('baseline_scan_id', '1')")
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('data_as_of', ?)", (now.strftime("%Y-%m-%d"),))
     bump_data_version(conn)
     conn.commit()
     conn.execute("PRAGMA synchronous = NORMAL")
@@ -285,4 +295,4 @@ def seed(conn, config) -> str:
     prio = dict(conn.execute("SELECT priority, COUNT(*) FROM findings GROUP BY priority ORDER BY priority").fetchall())
     return (f"Seeded {n:,} findings, {stats['history']:,} history events, {stats['reassessments']:,} reassessments "
             f"and {kev} KEV entries in {time.time() - t0:.0f}s.\nStatus: {status}\nPriority: {prio}\n"
-            f"Rescan sample rows: {n_rescan}")
+            f"Rescan sample rows: {n_rescan}\nData as of {now:%Y-%m-%d}")

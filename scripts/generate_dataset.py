@@ -684,7 +684,7 @@ def gen_findings(rng, assets, vulns, scans):
         key = frozenset(a["_tags"])
         if key not in cache:
             cve, syn = [], []
-            for t in key:
+            for t in sorted(key):            # sorted: set order depends on the hash seed
                 for vi in by_tag.get(t, []):
                     if usable[vi]:
                         (cve if vulns[vi]["source"] == "NVD" else syn).append(vi)
@@ -763,9 +763,19 @@ VULN_COLUMNS = ["vuln_ref", "source", "cve_id", "title", "description", "solutio
 FINDING_COLUMNS = ["asset_tag", "vuln_ref", "port", "protocol", "service", "scan_id", "first_seen"]
 
 
-def main(today: datetime | None = None) -> dict:
+def as_of_datetime(as_of: str | datetime | None = None) -> datetime:
+    """The dataset's reference day (YYYY-MM-DD, default config.SEED_AS_OF) at 09:00 UTC."""
+    if as_of is None:
+        from config import Config
+        as_of = Config.SEED_AS_OF
+    if isinstance(as_of, str):
+        as_of = datetime.strptime(as_of[:10], "%Y-%m-%d")
+    return as_of.replace(hour=9, minute=0, second=0, microsecond=0, tzinfo=None)
+
+
+def main(today: str | datetime | None = None) -> dict:
     rng = random.Random(SEED)
-    today = (today or datetime.now(timezone.utc).replace(tzinfo=None)).replace(hour=9, minute=0, second=0, microsecond=0)
+    today = as_of_datetime(today)
     assets = gen_assets(rng)
     vulns = gen_vulnerabilities(rng, today)
     scans = gen_scans(today)
@@ -782,4 +792,4 @@ def main(today: datetime | None = None) -> dict:
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1] if len(sys.argv) > 1 else None)

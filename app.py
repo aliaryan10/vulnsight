@@ -173,12 +173,20 @@ def register_cli(app: Flask) -> None:
         click.echo(f"Database ready: {path}")
 
     @app.cli.command("seed-demo")
-    def seed_demo():
-        """Regenerate the synthetic dataset (dates relative to today) and load it."""
+    @click.option("--as-of", "as_of", metavar="YYYY-MM-DD", default=None,
+                  help="Reference date of the dataset (default: SEED_AS_OF in config.py).")
+    def seed_demo(as_of):
+        """Regenerate the synthetic dataset as of a fixed date and load it (same data on every run)."""
+        from datetime import datetime as _dt
         from scripts import generate_dataset
         from scripts.seed_demo import seed
-        click.echo("Generating dataset (10,000 assets, 5,000 vulnerabilities, 500,000 findings)...")
-        generate_dataset.main()
+        as_of = as_of or app.config["SEED_AS_OF"]
+        try:
+            _dt.strptime(as_of, "%Y-%m-%d")
+        except ValueError:
+            raise click.BadParameter("use the form YYYY-MM-DD", param_hint="--as-of")
+        click.echo(f"Generating dataset as of {as_of} (10,000 assets, 5,000 vulnerabilities, 500,000 findings)...")
+        generate_dataset.main(as_of)
         path = app.config["DATABASE"]
         for suffix in ("", "-wal", "-shm"):
             if os.path.exists(path + suffix):
@@ -187,7 +195,7 @@ def register_cli(app: Flask) -> None:
         conn = database.connect(path)
         database.init_schema(conn)
         bootstrap(conn)
-        summary = seed(conn, app.config)
+        summary = seed(conn, app.config, as_of)
         conn.close()
         click.echo(summary)
 

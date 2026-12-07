@@ -12,6 +12,7 @@ Groups
   AssetPageTests      "Not assigned" owner, inactive controls, zero deduction explained
   MethodologyTests    Risk Model page and thesis guide cite the sources and justify every weight
   ScanComparisonTests baseline vs rescan for one asset: fixed / still open / new, risk, CSV
+  SeedReproducibilityTests  fixed reference date (SEED_AS_OF, --as-of); dataset independent of hash seed
   MetricsExportTests  evaluation metrics as CSV and XLSX from the Reports page
 """
 import io
@@ -471,3 +472,43 @@ class MetricsExportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SeedReproducibilityTests(unittest.TestCase):
+    """seed-demo builds the same data on every run: fixed date (SEED_AS_OF / --as-of), fixed seeds."""
+    SNIPPET = ("import hashlib, random, sys; sys.path.insert(0, {root!r})\n"
+               "import scripts.generate_dataset as g\n"
+               "g.N_FINDINGS = 3000\n"
+               "rng = random.Random(g.SEED); t = g.as_of_datetime('2026-12-07')\n"
+               "a = g.gen_assets(rng)[:300]; v = g.gen_vulnerabilities(rng, t); s = g.gen_scans(t)\n"
+               "f = g.gen_findings(rng, a, v, s)\n"
+               "print(hashlib.md5(repr((v, s, f)).encode()).hexdigest())\n")
+
+    def test_config_and_reference_date(self):
+        from config import Config
+        from scripts.generate_dataset import as_of_datetime, gen_scans
+        self.assertEqual(Config.SEED_AS_OF, "2026-12-07")
+        self.assertEqual(str(as_of_datetime()), "2026-12-07 09:00:00")
+        self.assertEqual(gen_scans(as_of_datetime("2026-12-07"))[-1]["imported_at"][:10], "2026-12-07")
+
+    def test_generator_ignores_hash_seed(self):
+        """Python randomises string hashing per process; the dataset must not depend on it."""
+        import subprocess
+        code = self.SNIPPET.format(root=os.path.dirname(DATA))
+        out = set()
+        for hash_seed in ("1", "2", "3"):
+            env = {**os.environ, "PYTHONHASHSEED": hash_seed}
+            out.add(subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True,
+                                   check=True).stdout.strip())
+        self.assertEqual(len(out), 1)
+
+    def test_cli_option(self):
+        app, tmp = make_app()
+        try:
+            runner = app.test_cli_runner()
+            self.assertIn("--as-of", runner.invoke(args=["seed-demo", "--help"]).output)
+            result = runner.invoke(args=["seed-demo", "--as-of", "07/12/2026"])
+            self.assertNotEqual(result.exit_code, 0)
+            self.assertIn("YYYY-MM-DD", result.output)
+        finally:
+            tmp.cleanup()

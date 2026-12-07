@@ -69,10 +69,11 @@ New people can use **Request access** on the sign-in page. Their account stays *
 Useful commands:
 
 ```bat
-flask --app app seed-demo            :: regenerate the dataset and rebuild the database
+flask --app app seed-demo            :: regenerate the dataset (as of SEED_AS_OF) and rebuild the database
+flask --app app seed-demo --as-of 2027-01-15   :: the same, as of another date
 flask --app app recalc               :: rescore every finding with the current model
 flask --app app sync-intel           :: refresh KEV, EPSS and NVD (use --offline for the bundled snapshots)
-python -m unittest -v                :: run the 63 automated tests
+python -m unittest -v                :: run the 69 automated tests
 python scripts/export_excel.py       :: export the whole dataset with risk scores to VulnSight_Dataset.xlsx
 ```
 
@@ -83,6 +84,7 @@ python scripts/export_excel.py       :: export the whole dataset with risk score
 | Setting | Default | Meaning |
 |---|---|---|
 | `TIMEZONE` | `Asia/Bahrain` | Time zone used to display every date and time (UTC+3). Timestamps are stored in UTC; SLA "today" uses this zone. Any IANA name works, e.g. `UTC` or `Europe/London`. The `tzdata` package supplies the zone database on Windows |
+| `SEED_AS_OF` | `2026-12-07` | Reference date of the seeded dataset. `seed-demo` always builds exactly the same data for the same date; override per run with `--as-of YYYY-MM-DD` |
 | `DMZ_SUBNETS` | `172.20.0.0/16` | Hosts found by Nmap in these subnets are classed as DMZ |
 | `LAB_SUBNETS` | `192.168.56.0/24` | Lab network. Hosts found by Nmap here are always Exposure = Isolated and Environment = Lab / Sandbox, and are never raised to Internal |
 | `PUBLIC_SUBNETS` | documentation ranges (`203.0.113.0/24` …) | Treated as public (Internet-facing) in addition to real public addresses; the synthetic dataset uses these ranges instead of real public IPs |
@@ -113,7 +115,7 @@ Each can also be set as an environment variable of the same name.
 `scripts/seed_demo.py` loads these files and **simulates one year of remediation** of a programme that is working:
 - time to fix is drawn around a share of each priority's SLA, so about **80% of fixes meet the SLA** (shown as SLA compliance, 75–85%)
 - only a small share of findings is never fixed, so about **20% of active findings are overdue** (15–25%)
-- active findings and open risk **fall over the year** (about 143,000 → 42,000 findings and 7.8 M → 2.1 M risk points)
+- active findings and open risk **fall over the year** (142,200 → 33,877 findings and 7.7 M → 1.7 M risk points)
 - about 7% of fixes fail verification and are reopened
 - most fixes are verified by a manual retest, the rest by the next monthly rescan
 
