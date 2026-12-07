@@ -175,7 +175,7 @@ class ScanLabelTests(unittest.TestCase):
 class UiWordingTests(unittest.TestCase):
     """Templates and JS show no demo, research or synthetic wording; that lives in the docs only."""
     FORBIDDEN = re.compile(r"synthetic|fictional|simulated|\bdemo\b|prototype|research|thesis|proposal|"
-                           r"objective|university|\bFR[1-7]\b", re.I)
+                           r"objective|university|real CVE|\bFR[1-7]\b", re.I)
 
     def _visible_text(self, path):
         with open(path, encoding="utf-8") as fh:

@@ -8,7 +8,7 @@
 <form method="post" id="vulnForm" data-lookup="{{ url_for('vulns.lookup') }}" class="card-x card-body-x">
   {{ ui.csrf() }}
   <div class="btn-group mb-3" role="group" aria-label="Vulnerability kind">
-    <input type="radio" class="btn-check" name="kind" id="kindCve" value="cve" {{ 'checked' if kind == 'cve' }}><label class="btn btn-outline-primary btn-sm" for="kindCve"><i class="bi bi-database-check me-1"></i>Real CVE (from NVD)</label>
+    <input type="radio" class="btn-check" name="kind" id="kindCve" value="cve" {{ 'checked' if kind == 'cve' }}><label class="btn btn-outline-primary btn-sm" for="kindCve"><i class="bi bi-database-check me-1"></i>CVE (from NVD)</label>
     <input type="radio" class="btn-check" name="kind" id="kindSyn" value="syn" {{ 'checked' if kind != 'cve' }}><label class="btn btn-outline-primary btn-sm" for="kindSyn"><i class="bi bi-journal-text me-1"></i>Non-CVE</label>
   </div>
 
