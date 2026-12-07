@@ -8,6 +8,7 @@ Groups
   DashboardTests      highest-risk assets ordering and toggle, natural overlap wording
   NmapFeedTests       Nmap sets last scanned / discovered, exposure from services, links to findings
   AssetPageTests      "Not assigned" owner, inactive controls, zero deduction explained
+  MethodologyTests    Risk Model page and thesis guide cite the sources and justify every weight
 """
 import os
 import re
@@ -274,6 +275,32 @@ class AssetPageTests(unittest.TestCase):
         self.assertIn("Shared / Service Account", html)
         self.assertIn("ctl-inactive", html)
         self.assertIn("No verified controls on this asset", html)
+
+
+class MethodologyTests(unittest.TestCase):
+    SOURCES = ("CVSS v3.1", "EPSS", "Known Exploited Vulnerabilities", "Binding Operational Directive 22-01",
+               "Stakeholder-Specific Vulnerability Categorization", "SP 800-40 Rev. 4")
+
+    def test_weights_match_engine(self):
+        from core import methodology
+        from core.risk_engine import DEFAULT_BUDGET
+        self.assertEqual(sum(w[2] for w in methodology.WEIGHTS), 100)
+        self.assertEqual([w[2] for w in methodology.WEIGHTS],
+                         [DEFAULT_BUDGET[k] for k in ("severity", "business", "exposure", "exploit", "access")])
+        self.assertEqual([r[0] for r in methodology.RULES], ["R1", "R2", "R3", "R4"])
+
+    def test_page_and_guide(self):
+        app, tmp = make_app()
+        try:
+            html = login(app).get("/risk-model").text
+        finally:
+            tmp.cleanup()
+        with open(os.path.join(os.path.dirname(DATA), "docs", "THESIS_GUIDE.md"), encoding="utf-8") as fh:
+            guide = fh.read()
+        self.assertIn("Methodology &amp; references", html)
+        for src in self.SOURCES:
+            self.assertIn(src, html, src)
+            self.assertIn(src, guide, src)
 
 
 if __name__ == "__main__":

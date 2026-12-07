@@ -73,6 +73,25 @@
   </div>
 </div>
 
+<div class="card-x mb-3" id="methodology"><div class="card-head"><div><h2>Methodology &amp; references</h2><p class="hint">Why each weight and rule has its value.</p></div></div>
+  <div class="table-wrap"><table class="table-x compact">
+    <thead><tr><th>Component</th><th class="num-cell">Default</th><th>Justification</th><th>Sources</th></tr></thead>
+    <tbody>{% for code, name, pts, refs, why in method.WEIGHTS %}
+      <tr><td class="text-nowrap"><b>{{ code }}</b> · {{ name }}</td><td class="num-cell">{{ pts }}</td><td class="small">{{ why }}</td><td class="small text-nowrap">{{ refs|join(', ') }}</td></tr>{% endfor %}
+      <tr><td class="text-nowrap"><b>C</b> · Verified controls</td><td class="num-cell text-nowrap">−8 max</td><td class="small">{{ method.CONTROLS_NOTE }}</td><td class="small text-nowrap">NIST SP 800-40r4</td></tr>
+    </tbody></table></div>
+  <div class="card-body-x">
+    <p class="small text-2">{{ method.WEIGHTS_SUMMARY }}</p>
+    <h3 class="h6 mt-3">Guard-rail rules</h3>
+    <table class="table-x compact mb-3"><tbody>{% for code, rule, refs, why in method.RULES %}
+      <tr><td class="text-nowrap"><b>{{ code }}</b></td><td class="small"><b>{{ rule }}.</b> {{ why }}</td><td class="small text-nowrap">{{ refs|join(', ') }}</td></tr>{% endfor %}</tbody></table>
+    <p class="small text-2">{{ method.BANDS_NOTE }}</p>
+    <h3 class="h6 mt-3">References</h3>
+    <ol class="small ps-3 mb-0">{% for r in method.REFERENCES %}
+      <li class="mb-2"><b>{{ r.key }}</b>: {{ r.cite }} <a href="{{ r.url }}" rel="noopener noreferrer" target="_blank">{{ r.url }}</a><div class="text-3">Used for: {{ r.use }}</div></li>{% endfor %}</ol>
+  </div>
+</div>
+
 <div class="card-x"><div class="card-head"><div><h2>Model settings</h2><p class="hint">{% if can('admin') %}Saving rescores all findings.{% else %}Read-only. Administrators can change these.{% endif %}</p></div></div>
   <form method="post" action="{{ url_for('admin.save_risk_model') }}" class="card-body-x" data-busy="Rescoring all findings…">
     {{ ui.csrf() }}

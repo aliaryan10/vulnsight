@@ -1,6 +1,7 @@
 """routes/admin.py - Risk-model settings & calculator, users (approval) and audit log."""
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
+from core import methodology
 from core import analytics
 from core import reference as ref
 from core.database import get_db
@@ -62,7 +63,7 @@ def _scenario_rows(model):
 def risk_model():
     conn = get_db()
     model = load_model(conn)
-    return render_template("admin/risk_model.html", model=model, budget=model.normalised_budget(),
+    return render_template("admin/risk_model.html", model=model, budget=model.normalised_budget(), method=methodology,
                            components=COMPONENTS, rules=RULE_TEXT, ref=ref, scenarios=_scenario_rows(model),
                            dist=analytics.distributions(conn), defaults={"budget": DEFAULT_BUDGET,
                            "bands": DEFAULT_BANDS, "sla": DEFAULT_SLA_DAYS, "cap": DEFAULT_CONTROLS_CAP})
