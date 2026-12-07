@@ -29,21 +29,22 @@
 {%- endmacro %}
 
 {% macro kev(flag) -%}
-  {% if flag %}<span class="badge-x kev" title="Listed in CISA Known Exploited Vulnerabilities"><i class="bi bi-fire"></i>KEV</span>{% endif %}
+  {% if flag %}<span class="badge-x kev" title="Listed in CISA Known Exploited Vulnerabilities">KEV</span>{% endif %}
 {%- endmacro %}
 
 {% macro source(s) -%}
-  {% set icon = {'NVD': 'database-check', 'Synthetic': 'beaker', 'Scanner': 'radar'} %}
-  <span class="badge-x src-{{ s|lower }}" title="{{ 'Real CVE from the National Vulnerability Database' if s == 'NVD' else 'Synthetic vulnerability (fictional product)' if s == 'Synthetic' else 'Reported by a scanner without a CVE' }}"><i class="bi bi-{{ icon.get(s, 'circle') }}"></i>{{ 'CVE' if s == 'NVD' else s }}</span>
+  <span class="badge-x src-{{ s|lower }}" title="{{ 'Real CVE from the National Vulnerability Database' if s == 'NVD' else 'Synthetic vulnerability (fictional product)' if s == 'Synthetic' else 'Reported by a scanner without a CVE' }}">{{ 'CVE' if s == 'NVD' else s }}</span>
 {%- endmacro %}
 
 {% macro exposure(e) -%}
-  {% set icons = {'Internet-facing': 'globe2', 'DMZ': 'bricks', 'Internal': 'building', 'Isolated': 'shield-slash'} %}
-  <span class="badge-x tag"><i class="bi bi-{{ icons.get(e, 'circle') }}"></i>{{ e }}</span>
+  <span class="badge-x tag">{{ e }}</span>
 {%- endmacro %}
 
+{# Only a Verified control reduces the score; anything else is shown as inactive. #}
 {% macro control(label, state) -%}
-  <span class="badge-x ctl-{{ state|lower }}" title="{{ label }}: {{ state }}"><i class="bi bi-{{ 'shield-check' if state == 'Verified' else 'shield-exclamation' if state == 'Claimed' else 'shield' }}"></i>{{ label }}</span>
+  {% if state == 'Verified' %}<span class="badge-x ctl-verified" title="{{ label }}: verified, reduces the score"><i class="bi bi-check2"></i>{{ label }}</span>
+  {% elif state == 'Claimed' %}<span class="badge-x ctl-claimed ctl-inactive" title="{{ label }}: claimed but not verified, no reduction">{{ label }} (unverified)</span>
+  {% else %}<span class="badge-x ctl-none ctl-inactive" title="{{ label }}: not present">{{ label }}</span>{% endif %}
 {%- endmacro %}
 
 {% macro criticality(c) -%}
@@ -61,7 +62,7 @@
 
 {% macro due(date, status) -%}
   {% if status == 'Closed' %}<span class="text-3">—</span>
-  {% elif date and date < today %}<span class="overdue" title="SLA breached"><i class="bi bi-alarm"></i> {{ date|date }}</span>
+  {% elif date and date < today %}<span class="overdue" title="SLA breached">{{ date|date }} (overdue)</span>
   {% else %}<span class="text-2">{{ date|date }}</span>{% endif %}
 {%- endmacro %}
 
@@ -95,7 +96,7 @@
 
 {% macro kpi(label, value, icon, foot='', accent='', href=none, suffix='') -%}
   {% if href %}<a class="kpi {{ 'accent-' ~ accent if accent }}" href="{{ href }}">{% else %}<div class="kpi {{ 'accent-' ~ accent if accent }}">{% endif %}
-    <span class="label"><i class="bi bi-{{ icon }}"></i>{{ label }}</span>
+    <span class="label">{{ label }}</span>
     <span class="value">{{ value }}{% if suffix %}<small>{{ suffix }}</small>{% endif %}</span>
     {% if foot %}<span class="foot">{{ foot }}</span>{% endif %}
   {% if href %}</a>{% else %}</div>{% endif %}
@@ -109,7 +110,7 @@
 {%- endmacro %}
 
 {% macro empty(text, icon='inbox') -%}
-  <div class="empty"><i class="bi bi-{{ icon }}"></i>{{ text }}</div>
+  <div class="empty">{{ text }}</div>
 {%- endmacro %}
 
 {% macro csrf() -%}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{%- endmacro %}

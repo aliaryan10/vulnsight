@@ -2,23 +2,23 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Reassessment{% endblock %}
 {% block content %}
-{{ ui.page_head('Verification & reassessment', 'A fix only counts once it is verified, by a manual retest or by the next scan. Failed fixes are reopened automatically.') }}
+{{ ui.page_head('Reassessment', 'Fixes are verified by manual retest or rescan. Failed fixes are reopened.') }}
 
 <div class="row g-3 mb-3">
-  <div class="col-6 col-xl-3">{{ ui.kpi('Awaiting verification', qpager.total|num, 'hourglass-split', 'Findings marked Fixed or Retest', 'warning') }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Awaiting verification', qpager.total|num, 'hourglass-split', 'Fixed or Retest', 'warning') }}</div>
   <div class="col-6 col-xl-3">{{ ui.kpi('Verified fixed', stats.verified|num, 'patch-check', stats.risk_removed|num ~ ' risk points removed', 'good') }}</div>
-  <div class="col-6 col-xl-3">{{ ui.kpi('Still vulnerable', stats.failed|num, 'x-octagon', 'Reopened after a failed fix', 'critical') }}</div>
-  <div class="col-6 col-xl-3">{{ ui.kpi('Fix success rate', stats.success_rate, 'bullseye', 'First-time verification pass rate', 'accent', none, '%') }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Still vulnerable', stats.failed|num, 'x-octagon', 'Reopened', 'critical') }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Fix success rate', stats.success_rate, 'bullseye', '', 'accent', none, '%') }}</div>
 </div>
 
 <div class="row g-3 mb-3">
   <div class="col-xl-7">
-    <div class="card-x h-100"><div class="card-head"><div><h2>Verification results per month</h2><p class="hint">Manual retests and rescans combined.</p></div>
+    <div class="card-x h-100"><div class="card-head"><div><h2>Verification results per month</h2></div>
       <div class="legend"><span><i style="background:var(--series-3)"></i>Verified fixed</span><span><i style="background:var(--series-2)"></i>Still vulnerable</span></div></div>
       <div class="card-body-x"><div class="chart-box"><canvas id="verifyChart" aria-label="Verification results per month"></canvas></div></div></div>
   </div>
   <div class="col-xl-5">
-    <div class="card-x h-100"><div class="card-head"><div><h2>Before and after</h2><p class="hint">{% if ba %}Findings from the baseline scan “{{ ba.baseline.name }}” ({{ ba.baseline.imported_at|date }}), then and now.{% endif %}</p></div>
+    <div class="card-x h-100"><div class="card-head"><div><h2>Before and after</h2><p class="hint">{% if ba %}Baseline scan, {{ ba.baseline.imported_at|date }}{% endif %}</p></div>
       <div class="legend"><span><i style="background:var(--series-1)"></i>Baseline</span><span><i style="background:var(--series-2)"></i>Still open</span></div></div>
       <div class="card-body-x">
         {% if ba %}<div class="chart-box sm"><canvas id="baSummary" aria-label="Baseline vs today"></canvas></div>
@@ -65,7 +65,7 @@
         <td class="small">{{ r.performed_at|datetime }}</td>
         <td class="title-cell"><span class="t">{{ r.title }}</span><span class="s">{{ r.finding_id|fref }} · {{ r.hostname }}</span></td>
         <td class="small">{{ r.method }}{% if r.scan_name %}<div class="text-3">{{ r.scan_name }}</div>{% endif %}</td>
-        <td><span class="badge-x {{ 'st-fixed' if r.result == 'Verified Fixed' else 'prio-P1' }}"><i class="bi bi-{{ 'check2-circle' if r.result == 'Verified Fixed' else 'x-circle' }}"></i>{{ r.result }}</span></td>
+        <td><span class="badge-x {{ 'st-fixed' if r.result == 'Verified Fixed' else 'prio-P1' }}">{{ r.result }}</span></td>
         <td class="num-cell">{{ r.score_before }} → <b>{{ r.score_after }}</b></td><td class="small">{{ r.performed_by }}</td>
       </tr>
     {% else %}<tr><td colspan="6">{{ ui.empty('No reassessments recorded.') }}</td></tr>{% endfor %}

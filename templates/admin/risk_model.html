@@ -2,7 +2,7 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Risk Model{% endblock %}
 {% block content %}
-{{ ui.page_head('Contextual risk model', 'How every finding is scored, a live calculator that runs the real engine, and the settings administrators can tune.') }}
+{{ ui.page_head('Risk model', 'Scoring formula, calculator and model settings.') }}
 
 <div class="card-x mb-3"><div class="card-head"><div><h2>Formula</h2><p class="hint">Risk = S + B + E + X + A − C, then guard-rails, bounded 0–100.</p></div></div>
   <div class="table-wrap"><table class="table-x compact">
@@ -21,7 +21,7 @@
   </div>
 </div>
 
-<div class="card-x mb-3"><div class="card-head"><div><h2>Same vulnerability, different owners</h2><p class="hint">A local privilege-escalation CVE (CVSS 7.8, EPSS 4%) scored on different devices, plus two contrasting cases. Click a row to load it into the calculator.</p></div></div>
+<div class="card-x mb-3"><div class="card-head"><div><h2>Same vulnerability, different owners</h2><p class="hint">One local privilege-escalation CVE (CVSS 7.8, EPSS 4%) on different devices. Select a row to load it into the calculator.</p></div></div>
   <div class="table-wrap"><table class="table-x compact">
     <thead><tr><th>Scenario</th><th>Owner / privilege</th><th class="num-cell">CVSS</th>{% for key, label, d in components %}<th class="num-cell small">{{ label.split(' ')[0] }}</th>{% endfor %}<th>Risk</th><th>Priority</th></tr></thead>
     <tbody>
@@ -38,7 +38,7 @@
 
 <div class="row g-3 mb-3">
   <div class="col-xl-7">
-    <div class="card-x h-100"><div class="card-head"><div><h2>Risk calculator</h2><p class="hint">Change any input; the score comes from the same Python engine that scores the 500,000 findings.</p></div></div>
+    <div class="card-x h-100"><div class="card-head"><div><h2>Risk calculator</h2><p class="hint">Uses the same scoring engine as the findings.</p></div></div>
       <div class="card-body-x">
         <form id="calcForm" class="calc-grid" data-url="{{ url_for('admin.risk_preview') }}" data-budget="{{ budget|tojson|forceescape }}" data-cap="{{ model.controls_cap }}">
           <div class="full small-caps">Asset and owner</div>
@@ -73,7 +73,7 @@
   </div>
 </div>
 
-<div class="card-x"><div class="card-head"><div><h2>Model settings</h2><p class="hint">{% if can('admin') %}Saving rescores all findings (takes a few seconds for 500,000).{% else %}Only administrators can change these.{% endif %}</p></div></div>
+<div class="card-x"><div class="card-head"><div><h2>Model settings</h2><p class="hint">{% if can('admin') %}Saving rescores all findings.{% else %}Read-only. Administrators can change these.{% endif %}</p></div></div>
   <form method="post" action="{{ url_for('admin.save_risk_model') }}" class="card-body-x" data-busy="Rescoring all findings…">
     {{ ui.csrf() }}
     <fieldset {{ 'disabled' if not can('admin') }}>
@@ -86,7 +86,7 @@
       <div class="col-lg-4"><div class="form-section"><h3>SLA (days to fix)</h3>
         <div class="row g-2">{% for p in ['P1', 'P2', 'P3', 'P4'] %}<div class="col-6"><label class="form-label small" for="sla_{{ p }}">{{ p }}</label><input class="form-control" id="sla_{{ p }}" name="sla_{{ p }}" type="number" min="1" max="365" value="{{ model.sla[p] }}"></div>{% endfor %}</div></div></div>
     </div>
-    {% if can('admin') %}<div class="d-flex gap-2 mt-3"><button class="btn btn-primary"><i class="bi bi-check2 me-1"></i>Save and rescore</button>
+    {% if can('admin') %}<div class="d-flex gap-2 mt-3"><button class="btn btn-primary">Save and rescore</button>
       <button class="btn btn-ghost" name="reset" value="1">Reset to defaults</button></div>{% endif %}
     </fieldset>
   </form>

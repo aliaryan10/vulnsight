@@ -2,8 +2,8 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Executive summary{% endblock %}
 {% block content %}
-{% call ui.page_head('Executive security summary', 'Generated ' ~ today|date ~ ' by ' ~ g.user.full_name ~ ' · synthetic research dataset', [('Reports', url_for('reports.index'))]) %}
-  <button class="btn btn-primary btn-sm" type="button" data-print><i class="bi bi-printer me-1"></i>Print / save as PDF</button>
+{% call ui.page_head('Executive security summary', 'Generated ' ~ today|date ~ ' by ' ~ g.user.full_name ~ ' · synthetic dataset', [('Reports', url_for('reports.index'))]) %}
+  <button class="btn btn-primary btn-sm" type="button" data-print>Print / save as PDF</button>
 {% endcall %}
 <div class="card-x card-body-x mb-3">
   <h2 class="h6 fw-semibold">Summary</h2>

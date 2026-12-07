@@ -3,15 +3,15 @@
 {% block title %}{{ f.id|fref }}{% endblock %}
 {% block content %}
 {% call ui.page_head(v.title, f.id|fref ~ ' · ' ~ v.vuln_ref ~ ' on ' ~ a.hostname ~ (' port ' ~ f.port if f.port else ''), [('Findings', url_for('findings.index'))]) %}
-  <a class="btn btn-ghost btn-sm" href="{{ url_for('vulns.detail', vuln_id=v.id) }}"><i class="bi bi-journal-code me-1"></i>Vulnerability</a>
-  <a class="btn btn-ghost btn-sm" href="{{ url_for('assets.detail', asset_id=a.id) }}"><i class="bi bi-hdd-network me-1"></i>Asset</a>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('vulns.detail', vuln_id=v.id) }}">Vulnerability</a>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('assets.detail', asset_id=a.id) }}">Asset</a>
 {% endcall %}
 
 <div class="row g-3">
   <div class="col-xl-8">
     {# ---- Score and breakdown ---- #}
     <div class="card-x mb-3">
-      <div class="card-head"><div><h2>Why this finding is {{ f.priority }}</h2><p class="hint">Contextual risk = severity + business impact + exposure + exploitation + access − verified controls, then guard-rails.</p></div>
+      <div class="card-head"><div><h2>Risk score breakdown</h2></div>
         <a class="small" href="{{ url_for('admin.risk_model') }}">Model settings</a></div>
       <div class="card-body-x">
         <div class="d-flex flex-wrap gap-4 align-items-center mb-3">
@@ -32,8 +32,8 @@
               {% if factor is not none %}<div class="max">factor {{ '%.2f'|format(factor) }}</div>{% endif %}</div>
           </div>
         {% endfor %}
-        {% if f.rules %}{% for r in f.rules.split(',') %}<div class="rule-note {{ 'cap' if r in ('R3', 'R4') }}"><i class="bi bi-sign-turn-right me-1"></i><b>{{ r }}</b> {{ rule_text[r] }}</div>{% endfor %}{% endif %}
-        {% for gtext in gaps %}<div class="gap-note"><i class="bi bi-question-circle me-1"></i>{{ gtext }}</div>{% endfor %}
+        {% if f.rules %}{% for r in f.rules.split(',') %}<div class="rule-note {{ 'cap' if r in ('R3', 'R4') }}"><b>{{ r }}</b> {{ rule_text[r] }}</div>{% endfor %}{% endif %}
+        {% for gtext in gaps %}<div class="gap-note">Evidence gap: {{ gtext }}</div>{% endfor %}
       </div>
     </div>
 
@@ -66,7 +66,7 @@
             <li class="{{ 'good' if r.result == 'Verified Fixed' else 'bad' }}"><b>{{ r.result }}</b> <span class="text-3">{{ r.method }}{% if r.scan_name %} · {{ r.scan_name }}{% endif %}</span>
               <div class="when">{{ r.performed_at|datetime }} by {{ r.performed_by }}</div>
               <div class="small text-2">Risk {{ r.score_before }} → {{ r.score_after }}{% if r.evidence %} · {{ r.evidence }}{% endif %}</div></li>
-            {% else %}<li class="text-3">Not verified yet. A finding is only closed after a retest or rescan confirms the fix.</li>{% endfor %}
+            {% else %}<li class="text-3">Not verified yet.</li>{% endfor %}
           </ul></div></div>
       </div>
     </div>
@@ -74,15 +74,15 @@
 
   <div class="col-xl-4">
     {% if can('analyst') %}
-    <div class="card-x mb-3"><div class="card-head"><h2>Work on this finding</h2></div>
+    <div class="card-x mb-3"><div class="card-head"><h2>Actions</h2></div>
       <div class="card-body-x">
         {% if f.status in ('Fixed', 'Retest') %}
         <form method="post" action="{{ url_for('remediation.verify', finding_id=f.id) }}" class="mb-3">
           {{ ui.csrf() }}<input type="hidden" name="next" value="{{ request.path }}">
           <label class="form-label small fw-semibold">Verify the fix (manual retest)</label>
           <input class="form-control form-control-sm mb-2" name="evidence" placeholder="Evidence, e.g. version check output">
-          <div class="d-flex gap-2"><button class="btn btn-success btn-sm flex-fill" name="result" value="pass"><i class="bi bi-check2-circle me-1"></i>Verified fixed</button>
-            <button class="btn btn-outline-danger btn-sm flex-fill" name="result" value="fail"><i class="bi bi-x-circle me-1"></i>Still vulnerable</button></div>
+          <div class="d-flex gap-2"><button class="btn btn-success btn-sm flex-fill" name="result" value="pass">Verified fixed</button>
+            <button class="btn btn-outline-danger btn-sm flex-fill" name="result" value="fail">Still vulnerable</button></div>
         </form>
         {% endif %}
         {% if next_statuses %}
@@ -118,7 +118,7 @@
         <dt>Controls</dt><dd class="d-flex flex-wrap gap-1">{{ ui.control('EDR', a.ctl_edr) }}{{ ui.control('WAF', a.ctl_waf) }}{{ ui.control('Segmentation', a.ctl_segmentation) }}</dd>
       </dl></div></div>
 
-    <div class="card-x mb-3"><div class="card-head"><h2>Vulnerability intelligence</h2><a class="small" href="{{ url_for('vulns.detail', vuln_id=v.id) }}">{{ v.vuln_ref }}</a></div>
+    <div class="card-x mb-3"><div class="card-head"><h2>Vulnerability</h2><a class="small" href="{{ url_for('vulns.detail', vuln_id=v.id) }}">{{ v.vuln_ref }}</a></div>
       <div class="card-body-x"><dl class="kv">
         <dt>CVSS</dt><dd>{{ ui.sev_from_cvss(v.cvss_score) }}</dd>
         {% if v.cvss_vector %}<dt>Vector</dt><dd class="mono small">{{ v.cvss_vector }}</dd>{% endif %}

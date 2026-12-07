@@ -2,15 +2,15 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Remediation{% endblock %}
 {% block content %}
-{% call ui.page_head('Remediation board', 'Drag a card to move a finding through the workflow. Closing is only possible after a retest or rescan verifies the fix.') %}
-  <a class="btn btn-ghost btn-sm" href="{{ url_for('remediation.reassessment') }}"><i class="bi bi-patch-check me-1"></i>Verification queue</a>
+{% call ui.page_head('Remediation', 'Drag cards to change status. Findings close only after verification.') %}
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('remediation.reassessment') }}">Verification queue</a>
 {% endcall %}
 
 <div class="row g-3 mb-3">
   <div class="col-6 col-xl-3">{{ ui.kpi('Active findings', kpi.active|num, 'bug', kpi.new_30d|num ~ ' new in the last 30 days', 'accent') }}</div>
   <div class="col-6 col-xl-3">{{ ui.kpi('Closed in 30 days', kpi.closed_30d|num, 'check2-circle', kpi.closed|num ~ ' verified closed in total', 'good') }}</div>
-  <div class="col-6 col-xl-3">{{ ui.kpi('SLA compliance', kpi.sla_compliance, 'speedometer2', 'Closed findings fixed on time', '', none, '%') }}</div>
-  <div class="col-6 col-xl-3">{{ ui.kpi('Overdue', kpi.overdue|num, 'alarm', 'Active findings past their due date', 'warning', url_for('findings.index', overdue=1)) }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('SLA compliance', kpi.sla_compliance, 'speedometer2', 'Closed within SLA', '', none, '%') }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Overdue', kpi.overdue|num, 'alarm', (100 * kpi.overdue / (kpi.active or 1))|round(1) ~ '% of active', 'warning', url_for('findings.index', overdue=1)) }}</div>
 </div>
 
 <div class="card-x mb-3">
@@ -20,11 +20,11 @@
     {{ ui.select('function', functions, filters.get('function'), 'Any business function') }}
     {% for key, label, icon in [('kev', 'Known exploited', 'fire'), ('overdue', 'Overdue', 'alarm')] %}
       {% set args = dict(filters) %}{% set _ = args.update({key: '' if filters.get(key) == '1' else '1'}) %}
-      <a class="chip {{ 'on' if filters.get(key) == '1' }}" href="?{{ args|urlencode }}"><i class="bi bi-{{ icon }}"></i>{{ label }}</a>
+      <a class="chip {{ 'on' if filters.get(key) == '1' }}" href="?{{ args|urlencode }}">{{ label }}</a>
     {% endfor %}
     {% if filters|length %}<a class="btn btn-ghost btn-sm ms-auto" href="{{ url_for('remediation.board') }}">Reset</a>{% endif %}
   </form>
-  <div class="result-note">Each column shows the {{ limit }} highest-risk findings (Closed: most recent). The count is the full total for the filters.</div>
+  <div class="result-note">Top {{ limit }} per column by risk (Closed: most recent).</div>
 </div>
 
 <div class="board mb-3" id="board" data-transitions="{{ transitions|tojson|forceescape }}" data-move-url="{{ url_for('remediation.move') }}">
@@ -48,7 +48,7 @@
 
 <div class="row g-3">
   <div class="col-xl-7">
-    <div class="card-x h-100"><div class="card-head"><div><h2>Overdue P1 / P2</h2><p class="hint">Past their SLA, highest risk first.</p></div><a class="small" href="{{ url_for('findings.index', overdue=1) }}">All overdue</a></div>
+    <div class="card-x h-100"><div class="card-head"><div><h2>Overdue P1 / P2</h2></div><a class="small" href="{{ url_for('findings.index', overdue=1) }}">All overdue</a></div>
       <div class="table-wrap"><table class="table-x compact">
         <thead><tr><th>Finding</th><th>Team</th><th>Due</th><th class="num-cell">Days late</th></tr></thead>
         <tbody>{% for f in overdue %}<tr data-href="{{ url_for('findings.detail', finding_id=f.id) }}">
@@ -57,7 +57,7 @@
         {% else %}<tr><td colspan="4">{{ ui.empty('No overdue P1/P2 findings.', 'emoji-smile') }}</td></tr>{% endfor %}</tbody></table></div></div>
   </div>
   <div class="col-xl-5">
-    <div class="card-x h-100"><div class="card-head"><div><h2>Team workload</h2><p class="hint">Active findings per remediation team.</p></div></div>
+    <div class="card-x h-100"><div class="card-head"><div><h2>Team workload</h2></div></div>
       <div class="table-wrap"><table class="table-x compact">
         <thead><tr><th>Team</th><th class="num-cell">Active</th><th class="num-cell">P1</th><th class="num-cell">Overdue</th></tr></thead>
         <tbody>{% for w in workload %}<tr data-href="{{ url_for('findings.index', assignee='__none__' if w.team == 'Unassigned' else w.team, status='active') }}">

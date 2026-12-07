@@ -2,7 +2,7 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Users{% endblock %}
 {% block content %}
-{{ ui.page_head('Users & access', 'New registrations wait here for approval. Roles: viewer (read-only), analyst (import, update, verify), admin (users and risk model).') }}
+{{ ui.page_head('Users', 'Access requests and roles. Viewer: read-only · Analyst: import, update, verify · Admin: users and settings.') }}
 <div class="row g-3">
   <div class="col-xl-8">
     <div class="card-x"><div class="table-wrap"><table class="table-x">
@@ -28,14 +28,14 @@
   </div>
   <div class="col-xl-4">
     <form class="card-x card-body-x" method="post">{{ ui.csrf() }}
-      <h2 class="h6 fw-semibold mb-3">Create a user</h2>
+      <h2 class="h6 fw-semibold mb-3">Create user</h2>
       <label class="form-label small" for="u_full">Full name</label><input class="form-control mb-2" id="u_full" name="full_name">
       <label class="form-label small" for="u_name">Username</label><input class="form-control mb-2" id="u_name" name="username" required>
       <label class="form-label small" for="u_email">Email</label><input class="form-control mb-2" id="u_email" name="email" type="email">
       <label class="form-label small" for="u_pw">Password</label><input class="form-control mb-1" id="u_pw" name="password" type="password" required>
       <div class="form-text mb-2">At least 10 characters with upper and lower case, a number and a symbol.</div>
       <label class="form-label small" for="u_role">Role</label><select class="form-select mb-3" id="u_role" name="role"><option>analyst</option><option>viewer</option><option>admin</option></select>
-      <button class="btn btn-primary w-100"><i class="bi bi-person-plus me-1"></i>Create user</button>
+      <button class="btn btn-primary w-100">Create user</button>
     </form>
   </div>
 </div>

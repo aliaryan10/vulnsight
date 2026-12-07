@@ -3,9 +3,9 @@
 {% block title %}Findings{% endblock %}
 {% block content %}
 {% set qs = request.query_string.decode() %}
-{% call ui.page_head('Findings', 'Every vulnerability found on every asset, ranked by contextual risk. Search a finding number (e.g. 93) to open it directly.') %}
+{% call ui.page_head('Findings', 'Ranked by risk score. Enter a finding number to open it directly.') %}
   <div class="dropdown">
-    <button class="btn btn-ghost btn-sm dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-download me-1"></i>Export</button>
+    <button class="btn btn-ghost btn-sm dropdown-toggle" data-bs-toggle="dropdown">Export</button>
     <ul class="dropdown-menu dropdown-menu-end">
       <li><a class="dropdown-item" href="{{ url_for('findings.export', fmt='csv') }}?{{ qs }}">CSV (current filters)</a></li>
       <li><a class="dropdown-item" href="{{ url_for('findings.export', fmt='json') }}?{{ qs }}">JSON (current filters)</a></li>
@@ -22,7 +22,7 @@
   <span class="mx-1"></span>
   {% for key, label, icon in [('kev', 'Known exploited', 'fire'), ('overdue', 'Overdue', 'alarm'), ('gaps', 'Evidence gaps', 'question-circle'), ('rules', 'Guard-rail applied', 'sign-turn-right')] %}
     {% set args = dict(filters) %}{% set _ = args.update({key: '' if filters.get(key) == '1' else '1', 'page': 1}) %}
-    <a class="chip {{ 'on' if filters.get(key) == '1' }}" href="?{{ args|urlencode }}"><i class="bi bi-{{ icon }}"></i>{{ label }}</a>
+    <a class="chip {{ 'on' if filters.get(key) == '1' }}" href="?{{ args|urlencode }}">{{ label }}</a>
   {% endfor %}
 </div>
 
@@ -40,12 +40,12 @@
     {{ ui.select('function', REF.BUSINESS_FUNCTIONS, filters.get('function'), 'Any business function') }}
     {{ ui.select('environment', REF.ENVIRONMENTS|list, filters.get('environment'), 'Any environment') }}
     {{ ui.select('source', ['NVD', 'Synthetic', 'Scanner'], filters.get('source'), 'Any source', {'NVD': 'Real CVE (NVD)', 'Synthetic': 'Synthetic', 'Scanner': 'Scanner check'}) }}
-    <button class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Apply</button>
+    <button class="btn btn-primary btn-sm">Apply</button>
     {% if filters|length %}<a class="btn btn-ghost btn-sm" href="{{ url_for('findings.index') }}">Reset</a>{% endif %}
   </form>
 
   {% if search_kind and search_kind != 'text' %}
-  <div class="result-note"><i class="bi bi-bullseye me-1"></i>Exact match on <b>{{ {'id': 'finding number', 'vuln': 'vulnerability reference', 'asset': 'asset tag', 'ip': 'IP address', 'cwe': 'CWE'}[search_kind] }}</b> “{{ filters.q }}”.</div>
+  <div class="result-note">Exact match on <b>{{ {'id': 'finding number', 'vuln': 'vulnerability reference', 'asset': 'asset tag', 'ip': 'IP address', 'cwe': 'CWE'}[search_kind] }}</b> “{{ filters.q }}”.</div>
   {% endif %}
 
   <form method="post" action="{{ url_for('findings.bulk') }}">

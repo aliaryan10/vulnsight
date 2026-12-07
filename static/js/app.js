@@ -13,6 +13,7 @@ const VS = (() => {
   const csrf = () => $('input[name="csrf_token"]')?.value || '';
   const data = (id) => JSON.parse(document.getElementById(id).textContent);
   const fmt = (n) => Number(n).toLocaleString('en-GB');
+  const FONT = '"Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif';
 
   const charts = [];          // live Chart.js instances (destroyed and rebuilt on theme change)
   let pageInit = null;        // the page's chart builder
@@ -55,7 +56,7 @@ const VS = (() => {
   function applyChartDefaults() {
     const c = C();
     Chart.defaults.color = c.text3;
-    Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
+    Chart.defaults.font.family = FONT;
     Chart.defaults.font.size = 11;
     Chart.defaults.borderColor = c.grid;
     Chart.defaults.maintainAspectRatio = false;
@@ -101,8 +102,8 @@ const VS = (() => {
   function centerText(value, label) {
     return { id: 'center', afterDraw(chart) {
       const { ctx, chartArea: a } = chart; const x = (a.left + a.right) / 2, y = (a.top + a.bottom) / 2; const c = C();
-      ctx.save(); ctx.textAlign = 'center'; ctx.fillStyle = c.text; ctx.font = '700 22px Inter';
-      ctx.fillText(value, x, y + 4); ctx.fillStyle = c.text3; ctx.font = '500 11px Inter';
+      ctx.save(); ctx.textAlign = 'center'; ctx.fillStyle = c.text; ctx.font = `600 22px ${FONT}`;
+      ctx.fillText(value, x, y + 4); ctx.fillStyle = c.text3; ctx.font = `400 11px ${FONT}`;
       ctx.fillText(label, x, y + 21); ctx.restore();
     } };
   }

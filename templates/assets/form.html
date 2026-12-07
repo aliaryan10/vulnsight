@@ -6,25 +6,25 @@
 {% macro opt(name, options, labels=none) -%}
   <select class="form-select" name="{{ name }}" id="{{ name }}">{% for o in options %}<option value="{{ o }}" {{ 'selected' if asset.get(name)|string == o|string }}>{{ labels[o] if labels else o }}</option>{% endfor %}</select>
 {%- endmacro %}
-{{ ui.page_head('Edit ' ~ asset.hostname if editing else 'Add an asset', 'Saving recalculates the risk of every finding on this asset.' if editing else 'New assets are also created automatically when a scan is imported.', [('Assets', url_for('assets.index'))] + ([(asset.asset_tag, url_for('assets.detail', asset_id=asset.id))] if editing else [])) }}
+{{ ui.page_head('Edit ' ~ asset.hostname if editing else 'Add an asset', 'Saving rescores every finding on this asset.' if editing else '', [('Assets', url_for('assets.index'))] + ([(asset.asset_tag, url_for('assets.detail', asset_id=asset.id))] if editing else [])) }}
 <form method="post" class="card-x card-body-x">
   {{ ui.csrf() }}
   <div class="row g-3">
-    <div class="col-lg-4"><div class="form-section"><h3><i class="bi bi-hdd"></i>Device</h3>
+    <div class="col-lg-4"><div class="form-section"><h3>Device</h3>
       <label class="form-label small" for="hostname">Hostname *</label><input class="form-control mb-2" id="hostname" name="hostname" value="{{ asset.get('hostname', '') }}" required>
       <label class="form-label small" for="ip_address">IP address</label><input class="form-control mb-2" id="ip_address" name="ip_address" value="{{ asset.get('ip_address') or '' }}">
       <label class="form-label small" for="asset_type">Asset type</label>{{ opt('asset_type', ref.ASSET_TYPES|list) }}
       <label class="form-label small mt-2" for="operating_system">Operating system</label><input class="form-control mb-2" id="operating_system" name="operating_system" value="{{ asset.get('operating_system') or '' }}">
       <label class="form-label small" for="site">Site</label><input class="form-control" id="site" name="site" value="{{ asset.get('site') or '' }}">
     </div></div>
-    <div class="col-lg-4"><div class="form-section"><h3><i class="bi bi-person-badge"></i>Owner &amp; access <span class="small text-3 fw-normal">(mentor feedback)</span></h3>
+    <div class="col-lg-4"><div class="form-section"><h3>Owner and access</h3>
       <label class="form-label small" for="owner_name">Owner / user</label><input class="form-control mb-2" id="owner_name" name="owner_name" value="{{ asset.get('owner_name') or '' }}">
       <label class="form-label small" for="owner_role">Owner role</label>{{ opt('owner_role', ref.OWNER_ROLES|list) }}
-      <div class="form-text mb-2">A CEO's laptop is a more attractive target than an intern's.</div>
+      <div class="form-text mb-2">Senior roles are more likely to be targeted.</div>
       <label class="form-label small" for="privilege_level">Privilege level</label>{{ opt('privilege_level', ref.PRIVILEGE_LEVELS|list) }}
       <label class="form-label small mt-2" for="business_function">Business function</label>{{ opt('business_function', ref.BUSINESS_FUNCTIONS) }}
     </div></div>
-    <div class="col-lg-4"><div class="form-section"><h3><i class="bi bi-shield"></i>Impact, exposure &amp; controls</h3>
+    <div class="col-lg-4"><div class="form-section"><h3>Impact, exposure and controls</h3>
       <label class="form-label small" for="criticality">Business criticality</label>{{ opt('criticality', [4, 3, 2, 1], CRITICALITY_LABELS) }}
       <label class="form-label small mt-2" for="data_sensitivity">Data sensitivity</label>{{ opt('data_sensitivity', ref.DATA_SENSITIVITY|list) }}
       <label class="form-label small mt-2" for="environment">Environment</label>{{ opt('environment', ref.ENVIRONMENTS|list) }}
@@ -33,11 +33,11 @@
         {% for key, label in [('ctl_edr', 'EDR'), ('ctl_waf', 'WAF'), ('ctl_segmentation', 'Segmentation')] %}
         <div class="col-4"><label class="form-label small" for="{{ key }}">{{ label }}</label>{{ opt(key, ref.CONTROL_STATES) }}</div>{% endfor %}
       </div>
-      <div class="form-text">Only <b>Verified</b> controls reduce risk; Claimed ones are recorded as an evidence gap.</div>
+      <div class="form-text">Only verified controls reduce the score.</div>
     </div></div>
     <div class="col-12"><label class="form-label small" for="description">Notes</label><textarea class="form-control" id="description" name="description" rows="2">{{ asset.get('description') or '' }}</textarea></div>
   </div>
-  <div class="d-flex gap-2 mt-3"><button class="btn btn-primary"><i class="bi bi-check2 me-1"></i>{{ 'Save and rescore' if editing else 'Create asset' }}</button>
+  <div class="d-flex gap-2 mt-3"><button class="btn btn-primary">{{ 'Save and rescore' if editing else 'Create asset' }}</button>
     <a class="btn btn-ghost" href="{{ url_for('assets.detail', asset_id=asset.id) if editing else url_for('assets.index') }}">Cancel</a></div>
 </form>
 {% endblock %}

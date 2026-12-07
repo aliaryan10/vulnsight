@@ -2,7 +2,7 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Search{% endblock %}
 {% block content %}
-{{ ui.page_head('Search results for “' ~ q ~ '”', 'Tip: a number opens that finding, CVE-/SYN- opens the vulnerability, AST- or an IP opens the asset.') }}
+{{ ui.page_head('Search: ' ~ q, '') }}
 <div class="row g-3">
   <div class="col-xl-6"><div class="card-x h-100"><div class="card-head"><h2>Vulnerabilities</h2><a class="small" href="{{ url_for('vulns.index', q=q) }}">All matches</a></div>
     <table class="table-x compact"><tbody>{% for v in vulns %}<tr data-href="{{ url_for('vulns.detail', vuln_id=v.id) }}"><td class="title-cell"><span class="t">{{ v.title }}</span><span class="s mono">{{ v.vuln_ref }}</span></td><td>{{ ui.sev_from_cvss(v.cvss_score or 0) }}</td><td class="num-cell small">{{ v.open_findings|num }} active</td></tr>
@@ -10,6 +10,6 @@
   <div class="col-xl-6"><div class="card-x h-100"><div class="card-head"><h2>Assets</h2><a class="small" href="{{ url_for('assets.index', q=q) }}">All matches</a></div>
     <table class="table-x compact"><tbody>{% for a in assets %}<tr data-href="{{ url_for('assets.detail', asset_id=a.id) }}"><td><b>{{ a.hostname }}</b><div class="small text-3"><span class="mono">{{ a.asset_tag }}</span> · {{ a.owner_role }}</div></td><td class="small mono">{{ a.ip_address }}</td><td class="num-cell small">{{ a.open_findings|num }} active</td></tr>
     {% else %}<tr><td>{{ ui.empty('No assets match.') }}</td></tr>{% endfor %}</tbody></table></div></div>
-  <div class="col-12"><a class="btn btn-ghost btn-sm" href="{{ url_for('findings.index', q=q, list=1) }}"><i class="bi bi-bug me-1"></i>Search findings for “{{ q }}”</a></div>
+  <div class="col-12"><a class="btn btn-ghost btn-sm" href="{{ url_for('findings.index', q=q, list=1) }}">Search findings for “{{ q }}”</a></div>
 </div>
 {% endblock %}

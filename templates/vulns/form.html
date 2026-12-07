@@ -2,23 +2,23 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Add vulnerability{% endblock %}
 {% block content %}
-{{ ui.page_head('Add a vulnerability', 'Look up a real CVE in the National Vulnerability Database, or describe a custom/synthetic vulnerability with a CVSS v3.1 vector.', [('Vulnerabilities', url_for('vulns.index'))]) }}
+{{ ui.page_head('Add vulnerability', 'Look up a CVE in NVD, or enter a custom vulnerability with a CVSS v3.1 vector.', [('Vulnerabilities', url_for('vulns.index'))]) }}
 {% set kind = form.kind or 'cve' %}
 {% macro err(k) %}{% if errors[k] %}<div class="small mt-1" style="color:var(--critical-text)">{{ errors[k] }}</div>{% endif %}{% endmacro %}
 <form method="post" id="vulnForm" data-lookup="{{ url_for('vulns.lookup') }}" class="card-x card-body-x">
   {{ ui.csrf() }}
   <div class="btn-group mb-3" role="group" aria-label="Vulnerability kind">
-    <input type="radio" class="btn-check" name="kind" id="kindCve" value="cve" {{ 'checked' if kind == 'cve' }}><label class="btn btn-outline-primary btn-sm" for="kindCve"><i class="bi bi-database-check me-1"></i>Real CVE (from NVD)</label>
-    <input type="radio" class="btn-check" name="kind" id="kindSyn" value="syn" {{ 'checked' if kind != 'cve' }}><label class="btn btn-outline-primary btn-sm" for="kindSyn"><i class="bi bi-beaker me-1"></i>Custom / synthetic</label>
+    <input type="radio" class="btn-check" name="kind" id="kindCve" value="cve" {{ 'checked' if kind == 'cve' }}><label class="btn btn-outline-primary btn-sm" for="kindCve">CVE (from NVD)</label>
+    <input type="radio" class="btn-check" name="kind" id="kindSyn" value="syn" {{ 'checked' if kind != 'cve' }}><label class="btn btn-outline-primary btn-sm" for="kindSyn">Custom / synthetic</label>
   </div>
 
   <div class="kind-cve">
     <label class="form-label small fw-semibold" for="cveId">CVE ID</label>
     <div class="d-flex gap-2" style="max-width:520px"><input class="form-control mono" id="cveId" name="cve_id" value="{{ form.cve_id }}" placeholder="CVE-2024-3400">
-      <button class="btn btn-ghost" type="button" id="lookupBtn"><i class="bi bi-search me-1"></i>Look up</button></div>
+      <button class="btn btn-ghost" type="button" id="lookupBtn">Look up</button></div>
     {{ err('cve_id') }}
     <div id="lookupOut" class="small mt-2" style="max-width:720px"></div>
-    <p class="small text-3 mt-2">The description, CVSS vector, CWE and dates come from NVD (or the offline snapshot when NVD is unreachable). EPSS and CISA KEV are added automatically.</p>
+    <p class="small text-3 mt-2">Description, CVSS vector and CWE are taken from NVD (offline snapshot if NVD is unreachable). EPSS and KEV are added automatically.</p>
   </div>
 
   <div class="row g-3">
@@ -41,7 +41,7 @@
       </div>
     </div>
     <div class="col-lg-6 kind-syn">
-      <div class="form-section"><h3><i class="bi bi-calculator"></i>CVSS v3.1 builder</h3>
+      <div class="form-section"><h3>CVSS v3.1 vector</h3>
         {% set defaults = {'AV': 'N', 'AC': 'L', 'PR': 'N', 'UI': 'N', 'S': 'U', 'C': 'H', 'I': 'H', 'A': 'H'} %}
         <div class="calc-grid">
           {% for m, (label, options) in cvss_labels.items() %}
@@ -55,6 +55,6 @@
       </div>
     </div>
   </div>
-  <div class="d-flex gap-2 mt-3"><button class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Add to catalogue</button><a class="btn btn-ghost" href="{{ url_for('vulns.index') }}">Cancel</a></div>
+  <div class="d-flex gap-2 mt-3"><button class="btn btn-primary">Add to catalogue</button><a class="btn btn-ghost" href="{{ url_for('vulns.index') }}">Cancel</a></div>
 </form>
 {% endblock %}
