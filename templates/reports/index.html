@@ -2,13 +2,13 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Reports & Evaluation{% endblock %}
 {% block content %}
-{% call ui.page_head('Reports and evaluation', 'Contextual risk compared with CVSS-only prioritisation, and remediation results.') %}
+{% call ui.page_head('Reports & evaluation', 'Contextual risk compared with CVSS-only prioritisation, and how remediation reduces risk.') %}
   <div class="btn-group btn-group-sm" role="group" aria-label="Export evaluation metrics">
-    <a class="btn btn-ghost" href="{{ url_for('reports.metrics', fmt='csv') }}">Metrics CSV</a>
-    <a class="btn btn-ghost" href="{{ url_for('reports.metrics', fmt='xlsx') }}">Metrics Excel</a></div>
-  <a class="btn btn-ghost btn-sm" href="{{ url_for('reports.compare') }}">Scan comparison</a>
-  <a class="btn btn-ghost btn-sm" href="{{ url_for('findings.export', fmt='csv', status='all') }}">All findings (CSV)</a>
-  <a class="btn btn-primary btn-sm" href="{{ url_for('reports.executive') }}">Executive summary</a>
+    <a class="btn btn-ghost" href="{{ url_for('reports.metrics', fmt='csv') }}"><i class="bi bi-filetype-csv me-1"></i>Metrics CSV</a>
+    <a class="btn btn-ghost" href="{{ url_for('reports.metrics', fmt='xlsx') }}"><i class="bi bi-file-earmark-excel me-1"></i>Metrics Excel</a></div>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('reports.compare') }}"><i class="bi bi-arrow-left-right me-1"></i>Scan comparison</a>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('findings.export', fmt='csv', status='all') }}"><i class="bi bi-download me-1"></i>All findings (CSV)</a>
+  <a class="btn btn-primary btn-sm" href="{{ url_for('reports.executive') }}"><i class="bi bi-file-earmark-text me-1"></i>Executive summary</a>
 {% endcall %}
 
 <div class="row g-3 mb-3">
@@ -24,7 +24,7 @@
 <h2 class="h6 small-caps mt-4 mb-2">1 · CVSS severity versus contextual risk</h2>
 <div class="row g-3 mb-3">
   <div class="col-xl-6">
-    <div class="card-x h-100"><div class="card-head"><div><h2>Severity × priority matrix</h2><p class="hint">Active findings. Outlined cells: same level.</p></div></div>
+    <div class="card-x h-100"><div class="card-head"><div><h2>Severity × priority matrix</h2><p class="hint">Active findings. Diagonal = same level; above it = escalated by context, below = de-escalated.</p></div></div>
       <div class="table-wrap"><table class="table-x matrix">
         <thead><tr><th class="text-start">CVSS ↓ / priority →</th>{% for p in ['P1', 'P2', 'P3', 'P4'] %}<th><span class="badge-x prio-{{ p }}">{{ p }}</span></th>{% endfor %}<th>Total</th></tr></thead>
         <tbody>
@@ -38,13 +38,13 @@
         {% endfor %}
         </tbody></table></div>
       <div class="card-body-x small d-flex gap-4">
-        <span><b>{{ sp.summary.escalated|num }}</b> escalated</span>
-        <span><b>{{ sp.summary.deescalated|num }}</b> de-escalated</span>
-        <span><b>{{ sp.summary.unchanged|num }}</b> unchanged</span></div></div>
+        <span><i class="bi bi-arrow-up-circle" style="color:var(--critical)"></i> <b>{{ sp.summary.escalated|num }}</b> escalated</span>
+        <span><i class="bi bi-arrow-down-circle" style="color:var(--good)"></i> <b>{{ sp.summary.deescalated|num }}</b> de-escalated</span>
+        <span><i class="bi bi-dash-circle text-3"></i> <b>{{ sp.summary.unchanged|num }}</b> unchanged</span></div></div>
   </div>
   <div class="col-xl-6">
-    <div class="card-x h-100"><div class="card-head"><div><h2>Findings per level</h2></div>
-      <div class="legend"><span><i style="background:var(--series-1)"></i>CVSS severity</span><span><i style="background:var(--series-2)"></i>Risk priority</span></div></div>
+    <div class="card-x h-100"><div class="card-head"><div><h2>Distribution across the four levels</h2><p class="hint">CVSS spreads work evenly by technical severity; context concentrates P1 on what matters.</p></div>
+      <div class="legend"><span><i style="background:var(--series-1)"></i>CVSS only</span><span><i style="background:var(--series-2)"></i>Contextual risk</span></div></div>
       <div class="card-body-x"><div class="chart-box lg"><canvas id="compareChart" aria-label="CVSS severity versus priority"></canvas></div></div></div>
   </div>
 </div>
@@ -68,11 +68,11 @@
 </div>
 
 {# ---- 2. Context factors ---- #}
-<h2 class="h6 small-caps mt-4 mb-2">2 · Effect of owner and environment</h2>
+<h2 class="h6 small-caps mt-4 mb-2">2 · Effect of context (mentor feedback: who uses the device)</h2>
 <div class="row g-3 mb-3">
   {% for key, title in [('owner_role', 'Average risk by owner role'), ('privilege', 'Average risk by privilege'), ('environment', 'Average risk by environment')] %}
   <div class="col-xl-4">
-    <div class="card-x h-100"><div class="card-head"><div><h2>{{ title }}</h2><p class="hint">Average score (P1 count)</p></div></div>
+    <div class="card-x h-100"><div class="card-head"><div><h2>{{ title }}</h2><p class="hint">Active findings · average score (P1 count)</p></div></div>
       <div class="card-body-x table-scroll" style="max-height:340px">
         {% set mx = dist[key]|map(attribute='avg_risk')|max %}
         {% for r in dist[key] %}<div class="hbar"><span class="lbl" title="{{ r.label }}">{{ r.label }}</span><div class="trk"><div class="fil" style="width: {{ 100 * r.avg_risk / mx }}%"></div></div><span class="v">{{ r.avg_risk }} <span class="text-3 small fw-normal">({{ r.p1|num }})</span></span></div>{% endfor %}
@@ -85,16 +85,16 @@
 <h2 class="h6 small-caps mt-4 mb-2">3 · Remediation effectiveness</h2>
 <div class="row g-3 mb-3">
   <div class="col-xl-6">
-    <div class="card-x h-100"><div class="card-head"><div><h2>Open risk</h2><p class="hint">Sum of active risk scores, weekly</p></div></div>
+    <div class="card-x h-100"><div class="card-head"><div><h2>Open risk over time</h2><p class="hint">Sum of risk scores of active findings, weekly.</p></div></div>
       <div class="card-body-x"><div class="chart-box"><canvas id="riskTrend" aria-label="Open risk per week"></canvas></div></div></div>
   </div>
   <div class="col-xl-6">
-    <div class="card-x h-100"><div class="card-head"><div><h2>New and verified-closed findings</h2><p class="hint">Weekly. Peaks follow the four-weekly scan cycle.</p></div>
+    <div class="card-x h-100"><div class="card-head"><div><h2>New versus verified-closed findings</h2><p class="hint">Weekly. Findings arrive and are verified in the four-weekly scan cycles, so the bars peak on scan weeks.</p></div>
       <div class="legend"><span><i style="background:var(--series-1)"></i>New</span><span><i style="background:var(--series-3)"></i>Verified closed</span></div></div>
       <div class="card-body-x"><div class="chart-box"><canvas id="flowChart" aria-label="New and closed findings per week"></canvas></div></div></div>
   </div>
   <div class="col-xl-6">
-    <div class="card-x h-100"><div class="card-head"><div><h2>Before and after by business function</h2><p class="hint">{% if ba %}Baseline scan findings, {{ ba.baseline.imported_at|date }}{% endif %}</p></div>
+    <div class="card-x h-100"><div class="card-head"><div><h2>Before and after, by business function</h2><p class="hint">{% if ba %}Risk of the baseline-scan findings ({{ ba.baseline.imported_at|date }}) then, and what is still open.{% endif %}</p></div>
       <div class="legend"><span><i style="background:var(--series-1)"></i>Baseline</span><span><i style="background:var(--series-2)"></i>Today</span></div></div>
       <div class="card-body-x">{% if ba %}<div class="chart-box lg"><canvas id="baChart" aria-label="Before and after per function"></canvas></div>
         <table class="table-x compact mt-2"><thead><tr><th></th><th class="num-cell">Findings</th><th class="num-cell">Risk</th><th class="num-cell">P1</th><th class="num-cell">KEV</th></tr></thead><tbody>
@@ -104,7 +104,7 @@
         </tbody></table>{% else %}{{ ui.empty('No baseline scan.') }}{% endif %}</div></div>
   </div>
   <div class="col-xl-6">
-    <div class="card-x h-100"><div class="card-head"><div><h2>Verification results per month</h2></div>
+    <div class="card-x h-100"><div class="card-head"><div><h2>Verification results per month</h2><p class="hint">Fixes confirmed versus fixes that failed and were reopened.</p></div>
       <div class="legend"><span><i style="background:var(--series-3)"></i>Verified fixed</span><span><i style="background:var(--series-2)"></i>Still vulnerable</span></div></div>
       <div class="card-body-x"><div class="chart-box lg"><canvas id="verifyChart" aria-label="Verification results"></canvas></div>
         <div class="small text-2 mt-2">{% for m, r in reassess.by_method.items() %}<span class="me-3"><b>{{ m }}</b>: {{ r['Verified Fixed']|num }} fixed, {{ r['Still Vulnerable']|num }} failed</span>{% endfor %}</div></div></div>

@@ -2,16 +2,16 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Vulnerabilities{% endblock %}
 {% block content %}
-{% call ui.page_head('Vulnerability catalogue', '{:,}'.format(counts.total) ~ ' entries · ' ~ '{:,}'.format(counts.nvd or 0) ~ ' CVEs, ' ~ '{:,}'.format(counts.syn or 0) ~ ' synthetic') %}
-  <a class="btn btn-ghost btn-sm" href="{{ url_for('vulns.export') }}?{{ request.query_string.decode() }}">Export CSV</a>
-  {% if can('analyst') %}<a class="btn btn-primary btn-sm" href="{{ url_for('vulns.create') }}">Add vulnerability</a>{% endif %}
+{% call ui.page_head('Vulnerability catalogue', '{:,}'.format(counts.total) ~ ' vulnerabilities: ' ~ '{:,}'.format(counts.nvd or 0) ~ ' real CVEs enriched from NVD, EPSS and CISA KEV, and ' ~ '{:,}'.format(counts.syn or 0) ~ ' synthetic vulnerabilities in fictional products.') %}
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('vulns.export') }}?{{ request.query_string.decode() }}"><i class="bi bi-download me-1"></i>Export CSV</a>
+  {% if can('analyst') %}<a class="btn btn-primary btn-sm" href="{{ url_for('vulns.create') }}"><i class="bi bi-plus-lg me-1"></i>Add vulnerability</a>{% endif %}
 {% endcall %}
 
 <div class="row g-3 mb-3">
-  <div class="col-6 col-xl-3">{{ ui.kpi('CVEs (NVD)', (counts.nvd or 0)|num, 'database-check', 'Enriched from NVD', 'accent', url_for('vulns.index', source='NVD')) }}</div>
-  <div class="col-6 col-xl-3">{{ ui.kpi('Synthetic', (counts.syn or 0)|num, 'beaker', 'Fictional products', '', url_for('vulns.index', source='Synthetic')) }}</div>
-  <div class="col-6 col-xl-3">{{ ui.kpi('In CISA KEV', (counts.kev or 0)|num, 'fire', '', 'critical', url_for('vulns.index', kev=1)) }}</div>
-  <div class="col-6 col-xl-3">{{ ui.kpi('Awaiting NVD data', (counts.pending or 0)|num, 'hourglass-split', '', 'warning', url_for('vulns.index', intel='Pending')) }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Real CVEs (NVD)', (counts.nvd or 0)|num, 'database-check', 'Descriptions, CVSS vectors and CWE from NVD', 'accent', url_for('vulns.index', source='NVD')) }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Synthetic', (counts.syn or 0)|num, 'beaker', 'Fictional products, simulated intelligence', '', url_for('vulns.index', source='Synthetic')) }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Known exploited', (counts.kev or 0)|num, 'fire', 'Listed in the CISA KEV catalogue', 'critical', url_for('vulns.index', kev=1)) }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Awaiting enrichment', (counts.pending or 0)|num, 'hourglass-split', 'New CVEs not yet fetched from NVD', 'warning', url_for('vulns.index', intel='Pending')) }}</div>
 </div>
 
 <div class="card-x">
@@ -25,13 +25,13 @@
     {{ ui.select('maturity', maturities, filters.get('maturity'), 'Any exploit maturity') }}
     {{ ui.select('epss', ['50', '10', '1'], filters.get('epss'), 'Any EPSS', {'50': 'EPSS ≥ 50%', '10': 'EPSS ≥ 10%', '1': 'EPSS ≥ 1%'}) }}
     {{ ui.select('intel', ['Enriched', 'Pending', 'Not found', 'Not applicable'], filters.get('intel'), 'Any intel status') }}
-    <button class="btn btn-primary btn-sm">Apply</button>
+    <button class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Apply</button>
     {% if filters|length %}<a class="btn btn-ghost btn-sm" href="{{ url_for('vulns.index') }}">Reset</a>{% endif %}
   </form>
   <div class="px-3 pt-2 d-flex gap-2">
     {% for key, label, icon in [('kev', 'Known exploited', 'fire'), ('active', 'With active findings', 'bug')] %}
       {% set args = dict(filters) %}{% set _ = args.update({key: '' if filters.get(key) == '1' else '1', 'page': 1}) %}
-      <a class="chip {{ 'on' if filters.get(key) == '1' }}" href="?{{ args|urlencode }}">{{ label }}</a>
+      <a class="chip {{ 'on' if filters.get(key) == '1' }}" href="?{{ args|urlencode }}"><i class="bi bi-{{ icon }}"></i>{{ label }}</a>
     {% endfor %}
   </div>
   <div class="table-wrap"><table class="table-x">

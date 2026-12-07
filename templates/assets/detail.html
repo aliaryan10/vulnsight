@@ -3,9 +3,9 @@
 {% block title %}{{ asset.hostname }}{% endblock %}
 {% block content %}
 {% call ui.page_head(asset.hostname, asset.asset_tag ~ ' · ' ~ asset.asset_type ~ ' · ' ~ (asset.operating_system or 'OS unknown'), [('Assets', url_for('assets.index'))]) %}
-  <a class="btn btn-ghost btn-sm" href="{{ url_for('reports.compare', asset=asset.asset_tag) }}">Compare scans</a>
-  <a class="btn btn-ghost btn-sm" href="{{ url_for('findings.index', asset=asset.id, status='all') }}">All findings</a>
-  {% if can('analyst') %}<a class="btn btn-primary btn-sm" href="{{ url_for('assets.edit', asset_id=asset.id) }}">Edit asset</a>{% endif %}
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('reports.compare', asset=asset.asset_tag) }}"><i class="bi bi-arrow-left-right me-1"></i>Compare scans</a>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('findings.index', asset=asset.id, status='all') }}"><i class="bi bi-bug me-1"></i>All findings</a>
+  {% if can('analyst') %}<a class="btn btn-primary btn-sm" href="{{ url_for('assets.edit', asset_id=asset.id) }}"><i class="bi bi-pencil me-1"></i>Edit context</a>{% endif %}
 {% endcall %}
 
 <div class="row g-3 mb-3">
@@ -17,7 +17,7 @@
 
 <div class="row g-3">
   <div class="col-xl-4">
-    <div class="card-x mb-3"><div class="card-head"><div><h2>Asset context</h2></div></div>
+    <div class="card-x mb-3"><div class="card-head"><div><h2>Context used by the risk model</h2><p class="hint">Change these and every finding on the asset is rescored.</p></div></div>
       <div class="card-body-x"><dl class="kv">
         <dt>Owner</dt><dd>{% if asset.owner_name %}{{ asset.owner_name }}{% else %}<span class="text-2">Not assigned</span>{% endif %}<div class="small text-3">{{ asset.owner_role }}</div></dd>
         <dt>Privilege</dt><dd>{{ asset.privilege_level }}</dd>
@@ -27,12 +27,12 @@
         <dt>Data sensitivity</dt><dd>{{ asset.data_sensitivity }}</dd>
         <dt>Exposure</dt><dd>{{ ui.exposure(asset.exposure) }}</dd>
         <dt>Controls</dt><dd><div class="d-flex flex-wrap gap-1">{{ ui.control('EDR', asset.ctl_edr) }}{{ ui.control('WAF', asset.ctl_waf) }}{{ ui.control('Segmentation', asset.ctl_segmentation) }}</div>
-          <div class="small text-3 mt-1">Solid with a tick: verified, lowers the score. Dashed: not present or not verified, no effect.</div></dd>
+          <div class="small text-3 mt-1">Solid: verified, lowers the score. Dashed: not present or not verified, no effect.</div></dd>
         <dt>IP / site</dt><dd><span class="mono">{{ asset.ip_address or '—' }}</span> · {{ asset.site or '—' }}</dd>
       </dl>
       {% if asset.description %}<p class="small text-2 mt-3 mb-0">{{ asset.description }}</p>{% endif %}</div></div>
 
-    <div class="card-x mb-3"><div class="card-head"><h2>Risk factors</h2></div>
+    <div class="card-x mb-3"><div class="card-head"><h2>Asset factors</h2></div>
       <div class="card-body-x">
         {% for label, val, note in [('Business impact', factors.business, 'max(criticality, data) × environment'), ('Exposure', factors.exposure, asset.exposure), ('Access & targeting', factors.access, 'max(privilege, owner role)')] %}
         <div class="hbar"><span class="lbl" title="{{ note }}">{{ label }}</span><div class="trk"><div class="fil" style="width: {{ 100 * val }}%"></div></div><span class="v">{{ '%.2f'|format(val) }}</span></div>
@@ -42,7 +42,7 @@
         {% else %}
         <div class="small mt-2 text-2">No verified controls on this asset, so nothing is deducted (0.0 points).</div>
         {% endif %}
-        {% for gtext in factors.gaps %}<div class="gap-note">Evidence gap: {{ gtext }}</div>{% endfor %}
+        {% for gtext in factors.gaps %}<div class="gap-note"><i class="bi bi-question-circle me-1"></i>{{ gtext }}</div>{% endfor %}
       </div></div>
 
     <div class="card-x"><div class="card-head"><h2>Open services</h2>{% if asset.last_discovered %}<span class="small text-3">Nmap discovery {{ asset.last_discovered|datetime }}</span>{% endif %}</div>

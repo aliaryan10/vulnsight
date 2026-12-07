@@ -29,11 +29,12 @@
 {%- endmacro %}
 
 {% macro kev(flag) -%}
-  {% if flag %}<span class="badge-x kev" title="Listed in CISA Known Exploited Vulnerabilities">KEV</span>{% endif %}
+  {% if flag %}<span class="badge-x kev" title="Listed in CISA Known Exploited Vulnerabilities"><i class="bi bi-fire"></i>KEV</span>{% endif %}
 {%- endmacro %}
 
 {% macro source(s) -%}
-  <span class="badge-x src-{{ s|lower }}" title="{{ 'Real CVE from the National Vulnerability Database' if s == 'NVD' else 'Synthetic vulnerability (fictional product)' if s == 'Synthetic' else 'Reported by a scanner without a CVE' }}">{{ 'CVE' if s == 'NVD' else s }}</span>
+  {% set icon = {'NVD': 'database-check', 'Synthetic': 'beaker', 'Scanner': 'radar'} %}
+  <span class="badge-x src-{{ s|lower }}" title="{{ 'Real CVE from the National Vulnerability Database' if s == 'NVD' else 'Synthetic vulnerability (fictional product)' if s == 'Synthetic' else 'Reported by a scanner without a CVE' }}"><i class="bi bi-{{ icon.get(s, 'circle') }}"></i>{{ 'CVE' if s == 'NVD' else s }}</span>
 {%- endmacro %}
 
 {# Where a scan came from: generated (synthetic dataset) or a real lab scan / imported file. #}
@@ -44,14 +45,15 @@
 {%- endmacro %}
 
 {% macro exposure(e) -%}
-  <span class="badge-x tag">{{ e }}</span>
+  {% set icons = {'Internet-facing': 'globe2', 'DMZ': 'bricks', 'Internal': 'building', 'Isolated': 'shield-slash'} %}
+  <span class="badge-x tag"><i class="bi bi-{{ icons.get(e, 'circle') }}"></i>{{ e }}</span>
 {%- endmacro %}
 
-{# Only a Verified control reduces the score; anything else is shown as inactive. #}
+{# Only a Verified control reduces the score; anything else is drawn as inactive (dashed). #}
 {% macro control(label, state) -%}
-  {% if state == 'Verified' %}<span class="badge-x ctl-verified" title="{{ label }}: verified, reduces the score"><i class="bi bi-check2"></i>{{ label }}</span>
-  {% elif state == 'Claimed' %}<span class="badge-x ctl-claimed ctl-inactive" title="{{ label }}: claimed but not verified, no reduction">{{ label }} (unverified)</span>
-  {% else %}<span class="badge-x ctl-none ctl-inactive" title="{{ label }}: not present">{{ label }}</span>{% endif %}
+  {% if state == 'Verified' %}<span class="badge-x ctl-verified" title="{{ label }}: verified, reduces the score"><i class="bi bi-shield-check"></i>{{ label }}</span>
+  {% elif state == 'Claimed' %}<span class="badge-x ctl-claimed ctl-inactive" title="{{ label }}: claimed but not verified, no effect on the score"><i class="bi bi-shield-exclamation"></i>{{ label }} (unverified)</span>
+  {% else %}<span class="badge-x ctl-none ctl-inactive" title="{{ label }}: not present"><i class="bi bi-shield"></i>{{ label }}</span>{% endif %}
 {%- endmacro %}
 
 {% macro criticality(c) -%}
@@ -69,7 +71,7 @@
 
 {% macro due(date, status) -%}
   {% if status == 'Closed' %}<span class="text-3">—</span>
-  {% elif date and date < today %}<span class="overdue" title="SLA breached">{{ date|date }} (overdue)</span>
+  {% elif date and date < today %}<span class="overdue" title="SLA breached"><i class="bi bi-alarm"></i> {{ date|date }}</span>
   {% else %}<span class="text-2">{{ date|date }}</span>{% endif %}
 {%- endmacro %}
 
@@ -103,7 +105,7 @@
 
 {% macro kpi(label, value, icon, foot='', accent='', href=none, suffix='') -%}
   {% if href %}<a class="kpi {{ 'accent-' ~ accent if accent }}" href="{{ href }}">{% else %}<div class="kpi {{ 'accent-' ~ accent if accent }}">{% endif %}
-    <span class="label">{{ label }}</span>
+    <span class="label"><i class="bi bi-{{ icon }}"></i>{{ label }}</span>
     <span class="value">{{ value }}{% if suffix %}<small>{{ suffix }}</small>{% endif %}</span>
     {% if foot %}<span class="foot">{{ foot }}</span>{% endif %}
   {% if href %}</a>{% else %}</div>{% endif %}
@@ -117,7 +119,7 @@
 {%- endmacro %}
 
 {% macro empty(text, icon='inbox') -%}
-  <div class="empty">{{ text }}</div>
+  <div class="empty"><i class="bi bi-{{ icon }}"></i>{{ text }}</div>
 {%- endmacro %}
 
 {% macro csrf() -%}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{%- endmacro %}

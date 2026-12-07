@@ -2,7 +2,7 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Threat Intelligence{% endblock %}
 {% block content %}
-{{ ui.page_head('Threat intelligence', 'NVD, FIRST EPSS and CISA KEV feeds used by the exploitation component.') }}
+{{ ui.page_head('Threat intelligence', 'Three public feeds drive the exploitation component of the risk score: NVD (descriptions, CVSS, CWE), FIRST EPSS (probability of exploitation) and CISA KEV (exploited in the wild).') }}
 
 <div class="row g-3 mb-3">
   {% set feed_cards = [
@@ -11,11 +11,11 @@
     ('NVD CVE API 2.0', 'database-check', feeds.nvd_last_sync, (cov.vulns.enriched|num) ~ ' CVEs enriched · ' ~ ('API key set' if has_key else 'no API key (slower rate limit)'), 'intel.nvd', 'Enrich pending CVEs')] %}
   {% for name, icon, last, note, endpoint, btn in feed_cards %}
   <div class="col-lg-4"><div class="card-x card-body-x h-100 d-flex flex-column">
-    <div class="mb-1"><b>{{ name }}</b></div>
+    <div class="d-flex align-items-center gap-2 mb-1"><i class="bi bi-{{ icon }} fs-5" style="color:var(--accent)"></i><b>{{ name }}</b></div>
     <div class="small text-2">Last sync: {{ last|datetime if last else 'never' }}</div>
     <div class="small text-3 mb-3">{{ note }}</div>
     {% if can('analyst') %}<form method="post" action="{{ url_for(endpoint) }}" class="mt-auto d-flex gap-2" data-busy="Contacting feed…">{{ ui.csrf() }}
-      <button class="btn btn-primary btn-sm">{{ btn }}</button>
+      <button class="btn btn-primary btn-sm"><i class="bi bi-arrow-repeat me-1"></i>{{ btn }}</button>
       <button class="btn btn-ghost btn-sm" name="offline" value="1" title="Use the bundled snapshot instead of the internet">Offline snapshot</button></form>{% endif %}
   </div></div>
   {% endfor %}
@@ -23,7 +23,7 @@
 
 <div class="row g-3 mb-3">
   <div class="col-xl-4">
-    <div class="card-x h-100"><div class="card-head"><div><h2>Coverage</h2></div></div>
+    <div class="card-x h-100"><div class="card-head"><div><h2>Coverage</h2><p class="hint">How much of the catalogue has real intelligence.</p></div></div>
       <div class="card-body-x"><dl class="kv">
         <dt>Vulnerabilities</dt><dd>{{ cov.vulns.total|num }}</dd>
         <dt>Real CVEs</dt><dd>{{ cov.vulns.cves|num }}</dd>
@@ -35,22 +35,22 @@
       </dl></div></div>
   </div>
   <div class="col-xl-4">
-    <div class="card-x h-100"><div class="card-head"><div><h2>Exploitation tiers</h2><p class="hint">Active findings on CVEs</p></div></div>
+    <div class="card-x h-100"><div class="card-head"><div><h2>Exploitation tiers (CVEs)</h2><p class="hint">Active findings per tier.</p></div></div>
       <div class="card-body-x">
         {% set mx = cov.epss_tiers|map(attribute='findings')|map('default', 0)|max or 1 %}
         {% for t in cov.epss_tiers %}<div class="hbar"><span class="lbl">{{ t.tier }} <span class="text-3">({{ t.cves }})</span></span><div class="trk"><div class="fil" style="width: {{ 100 * (t.findings or 0) / mx }}%"></div></div><span class="v">{{ (t.findings or 0)|num }}</span></div>{% endfor %}
       </div></div>
   </div>
   <div class="col-xl-4">
-    <div class="card-x h-100"><div class="card-head"><div><h2>Evidence gaps</h2><p class="hint">Active findings</p></div><a class="small" href="{{ url_for('findings.index', gaps=1, status='active') }}">{{ cov.active_with_gaps|num }}</a></div>
+    <div class="card-x h-100"><div class="card-head"><div><h2>Evidence gaps</h2><p class="hint">Active findings scored with an assumption.</p></div><a class="small" href="{{ url_for('findings.index', gaps=1, status='active') }}">{{ cov.active_with_gaps|num }}</a></div>
       <div class="card-body-x">
         {% for label, n in cov.gaps %}<div class="d-flex justify-content-between small py-1 border-bottom"><span>{{ label }}</span><b>{{ (n or 0)|num }}</b></div>{% endfor %}
-        
+        <div class="small text-3 mt-2">Gaps don't change the score silently: they are counted and shown on each finding.</div>
       </div></div>
   </div>
 </div>
 
-<div class="card-x mb-3"><div class="card-head"><div><h2>CISA KEV in the estate</h2><p class="hint">{{ kev_rows|length }} CVEs</p></div></div>
+<div class="card-x mb-3"><div class="card-head"><div><h2>CISA Known Exploited Vulnerabilities in the estate</h2><p class="hint">{{ kev_rows|length }} KEV CVEs in the catalogue, most widespread first.</p></div></div>
   <div class="table-wrap table-scroll"><table class="table-x compact">
     <thead><tr><th>CVE</th><th>Name</th><th>CVSS</th><th>EPSS</th><th>Added</th><th>Ransomware</th><th class="num-cell">Active findings</th><th class="num-cell">Assets</th></tr></thead>
     <tbody>{% for k in kev_rows %}<tr data-href="{{ url_for('vulns.detail', vuln_id=k.id) }}">
@@ -61,7 +61,7 @@
 
 <div class="row g-3">
   <div class="col-xl-6">
-    <div class="card-x h-100"><div class="card-head"><div><h2>Highest EPSS scores</h2><p class="hint">CVEs with active findings</p></div></div>
+    <div class="card-x h-100"><div class="card-head"><div><h2>Highest EPSS with active findings</h2><p class="hint">Most likely to be exploited in the next 30 days.</p></div></div>
       <table class="table-x compact"><thead><tr><th>CVE</th><th>EPSS</th><th>CVSS</th><th class="num-cell">Findings</th></tr></thead>
         <tbody>{% for e in top_epss %}<tr data-href="{{ url_for('vulns.detail', vuln_id=e.id) }}">
           <td><span class="mono small fw-semibold">{{ e.cve_id }}</span> {{ ui.kev(e.in_kev) }}<div class="small text-3 text-truncate" style="max-width:340px">{{ e.title }}</div></td>
@@ -69,7 +69,7 @@
           <td>{{ ui.sev_from_cvss(e.cvss_score or 0) }}</td><td class="num-cell">{{ e.open_findings|num }}</td></tr>{% endfor %}</tbody></table></div>
   </div>
   <div class="col-xl-3">
-    <div class="card-x h-100"><div class="card-head"><h2>Top CWEs</h2></div>
+    <div class="card-x h-100"><div class="card-head"><h2>Top weaknesses (CWE)</h2></div>
       <table class="table-x compact"><tbody>{% for c in cwe %}<tr data-href="{{ url_for('findings.index', q=c.cwe) }}"><td class="mono small">{{ c.cwe }}</td><td class="num-cell">{{ (c.findings or 0)|num }}</td></tr>{% endfor %}</tbody></table></div>
   </div>
   <div class="col-xl-3">

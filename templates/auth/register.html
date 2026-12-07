@@ -1,37 +1,39 @@
 {% extends "base.html" %}
-{% block title %}Request access{% endblock %}
+{% block title %}Create account{% endblock %}
 {% block public %}
-<main class="auth-page">
-  <button class="icon-btn auth-theme" id="themeToggle" type="button" title="Light / dark theme" aria-label="Switch theme"><i class="bi bi-moon theme-light-only"></i><i class="bi bi-sun theme-dark-only"></i></button>
-  <div class="auth-card wide">
-    <div class="auth-brand"><div class="brand-mark"><i class="bi bi-shield-lock-fill"></i></div><span class="name">{{ APP_NAME }}</span></div>
-    <h1 class="mb-1">Request access</h1>
-    <p class="small text-2 mb-3">Requests are reviewed by an administrator before the account can be used.</p>
-    <form method="post" novalidate>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      {% macro field(name, label, type='text', ac='', help='') %}
-      <div class="mb-3">
-        <label class="form-label" for="{{ name }}">{{ label }}</label>
-        <input class="form-control {{ 'is-invalid' if errors.get(name) }}" id="{{ name }}" name="{{ name }}" type="{{ type }}" autocomplete="{{ ac }}"
-               value="{{ form.get(name, '') if type != 'password' }}">
-        {% if errors.get(name) %}<div class="invalid-msg">{{ errors[name] }}</div>{% elif help %}<div class="form-text">{{ help }}</div>{% endif %}
+<div class="auth-wrap">
+  {% include "auth/_side.html" %}
+  <main class="auth-main">
+    <div class="auth-card">
+      <div class="d-flex justify-content-between align-items-start mb-4">
+        <div><h1 class="mb-1">Create an account</h1><p class="text-2 mb-0">An administrator approves new accounts before first sign-in.</p></div>
+        <button class="icon-btn" id="themeToggle" type="button" title="Switch light / dark theme"><i class="bi bi-moon-stars theme-light-only"></i><i class="bi bi-sun theme-dark-only"></i></button>
       </div>
-      {% endmacro %}
-      {{ field('full_name', 'Full name', ac='name') }}
-      <div class="row g-3">
-        <div class="col-sm-6">{{ field('username', 'Username', ac='username') }}</div>
-        <div class="col-sm-6">{{ field('email', 'Work e-mail (optional)', 'email', 'email') }}</div>
-      </div>
-      {{ field('password', 'Password', 'password', 'new-password', 'At least 10 characters, with upper- and lower-case letters, a number and a symbol.') }}
-      {{ field('confirm', 'Confirm password', 'password', 'new-password') }}
-      <div class="mb-4">
-        <label class="form-label" for="reason">Reason for access (optional)</label>
-        <input class="form-control" id="reason" name="reason" maxlength="200" value="{{ form.get('reason', '') }}" placeholder="e.g. SOC analyst, remediation owner">
-      </div>
-      <button class="btn btn-primary w-100" type="submit">Submit request</button>
-    </form>
-    <p class="text-center small mt-3 mb-0"><a href="{{ url_for('auth.login') }}">Back to sign in</a></p>
-  </div>
-  <p class="auth-notice">Authorised users only. Activity on this system is monitored and logged.</p>
-</main>
+      <form method="post" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% macro field(name, label, type='text', ac='', help='') %}
+        <div class="mb-3">
+          <label class="form-label" for="{{ name }}">{{ label }}</label>
+          <input class="form-control {{ 'is-invalid' if errors.get(name) }}" id="{{ name }}" name="{{ name }}" type="{{ type }}" autocomplete="{{ ac }}"
+                 value="{{ form.get(name, '') if type != 'password' }}">
+          {% if errors.get(name) %}<div class="invalid-msg">{{ errors[name] }}</div>{% elif help %}<div class="form-text">{{ help }}</div>{% endif %}
+        </div>
+        {% endmacro %}
+        {{ field('full_name', 'Full name', ac='name') }}
+        <div class="row g-3">
+          <div class="col-sm-6">{{ field('username', 'Username', ac='username') }}</div>
+          <div class="col-sm-6">{{ field('email', 'Work e-mail (optional)', 'email', 'email') }}</div>
+        </div>
+        {{ field('password', 'Password', 'password', 'new-password', 'At least 10 characters with upper- and lower-case letters, a number and a symbol.') }}
+        {{ field('confirm', 'Confirm password', 'password', 'new-password') }}
+        <div class="mb-4">
+          <label class="form-label" for="reason">Why do you need access? (optional)</label>
+          <input class="form-control" id="reason" name="reason" maxlength="200" value="{{ form.get('reason', '') }}" placeholder="e.g. SOC analyst, remediation owner">
+        </div>
+        <button class="btn btn-primary btn-lg w-100">Request account</button>
+      </form>
+      <p class="text-center mt-4 mb-0 text-2">Already have an account? <a href="{{ url_for('auth.login') }}" class="fw-semibold">Sign in</a></p>
+    </div>
+  </main>
+</div>
 {% endblock %}

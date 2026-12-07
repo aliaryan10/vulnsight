@@ -2,7 +2,7 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Import Center{% endblock %}
 {% block content %}
-{{ ui.page_head('Import', 'Scan results (OpenVAS, Nmap, CSV, JSON) and asset inventories.') }}
+{{ ui.page_head('Import Center', 'Bring in scan results and asset inventories. Every import is matched to existing assets and vulnerabilities, scored, and logged.') }}
 <div class="row g-3 mb-3">
   <div class="col-xl-7">
     {% if can('analyst') %}
@@ -10,7 +10,8 @@
       {{ ui.csrf() }}
       <h2 class="h6 fw-semibold mb-3">Upload a file</h2>
       <div class="dropzone mb-3" id="dropzone" role="button" tabindex="0">
-        <div class="fw-semibold">Drop a file here or click to browse</div>
+        <i class="bi bi-cloud-arrow-up"></i>
+        <div class="fw-semibold mt-2">Drop a file here or click to browse</div>
         <div class="small text-3">CSV (findings or assets), JSON, Nmap XML or OpenVAS / Greenbone XML · max 50 MB</div>
         <div class="small fw-semibold mt-2" id="fileName"></div>
       </div>
@@ -24,12 +25,12 @@
             <option value="baseline">Baseline: starting point for before/after</option>
           </select></div>
       </div>
-      <button class="btn btn-primary mt-3">Import</button>
+      <button class="btn btn-primary mt-3"><i class="bi bi-upload me-1"></i>Import</button>
     </form>
     {% else %}<div class="card-x card-body-x h-100">{{ ui.empty('Viewers cannot import data. Ask an analyst or admin.', 'lock') }}</div>{% endif %}
   </div>
   <div class="col-xl-5">
-    <div class="card-x h-100"><div class="card-head"><h2>Rescan verification</h2></div>
+    <div class="card-x h-100"><div class="card-head"><h2>How a rescan verifies fixes</h2></div>
       <div class="card-body-x small">
         <ol class="ps-3 mb-3">
           <li class="mb-1">Findings already in the system are matched on <b>asset + vulnerability + port</b>.</li>
@@ -40,7 +41,7 @@
         <div class="small-caps mb-2">Example files</div>
         <div class="d-flex flex-wrap gap-2">
           {% for key, label, icon in [('findings', 'Findings CSV', 'filetype-csv'), ('assets', 'Assets CSV', 'filetype-csv'), ('rescan', 'Rescan sample', 'arrow-repeat'), ('nmap', 'Nmap XML', 'filetype-xml'), ('openvas', 'OpenVAS XML', 'filetype-xml')] %}
-          <a class="btn btn-ghost btn-sm" href="{{ url_for('imports.template', name=key) }}">{{ label }}</a>{% endfor %}
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('imports.template', name=key) }}"><i class="bi bi-{{ icon }} me-1"></i>{{ label }}</a>{% endfor %}
         </div>
       </div></div>
   </div>

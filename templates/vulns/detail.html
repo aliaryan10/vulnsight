@@ -3,10 +3,10 @@
 {% block title %}{{ v.vuln_ref }}{% endblock %}
 {% block content %}
 {% call ui.page_head(v.title, v.vuln_ref ~ (' · ' ~ v.vendor ~ ' ' ~ v.product if v.product else '') ~ (' · ' ~ v.technology if v.technology else ''), [('Vulnerabilities', url_for('vulns.index'))]) %}
-  <a class="btn btn-ghost btn-sm" href="{{ url_for('findings.index', vuln=v.id, status='active') }}">Active findings</a>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('findings.index', vuln=v.id, status='active') }}"><i class="bi bi-bug me-1"></i>Active findings</a>
   {% if v.cve_id and can('analyst') %}
   <form method="post" action="{{ url_for('vulns.refresh', vuln_id=v.id) }}" data-busy="Querying NVD…">{{ ui.csrf() }}
-    <button class="btn btn-primary btn-sm">Refresh from NVD</button></form>
+    <button class="btn btn-primary btn-sm"><i class="bi bi-arrow-repeat me-1"></i>Refresh from NVD</button></form>
   {% endif %}
 {% endcall %}
 
@@ -17,10 +17,10 @@
         <p>{{ v.description or 'No description yet. Refresh from NVD to fetch it.' }}</p>
         {% if v.solution %}<div class="small-caps mb-1">Remediation</div><p class="mb-2">{{ v.solution }}</p>{% endif %}
         {% if v.fixed_version %}<p class="small text-2 mb-0">Fixed version: <b>{{ v.fixed_version }}</b></p>{% endif %}
-        {% if v.source == 'Synthetic' %}<div class="gap-note mt-3">Synthetic vulnerability (fictional product). Exploit maturity is simulated, not from a live feed.</div>{% endif %}
+        {% if v.source == 'Synthetic' %}<div class="gap-note mt-3"><i class="bi bi-beaker me-1"></i>Synthetic vulnerability in a fictional product, created for the research dataset. Its exploit maturity is simulated, not taken from a live feed.</div>{% endif %}
       </div></div>
 
-    <div class="card-x mb-3"><div class="card-head"><div><h2>Risk across affected assets</h2></div></div>
+    <div class="card-x mb-3"><div class="card-head"><div><h2>Same vulnerability, different risk</h2><p class="hint">One CVSS score, but contextual risk depends on the asset and its owner.</p></div></div>
       <div class="card-body-x">
         <div class="row g-3 text-center mb-2">
           <div class="col"><div class="small-caps">CVSS</div><div class="fs-4 fw-bold">{{ '%.1f'|format(v.cvss_score or 0) }}</div></div>
@@ -65,12 +65,12 @@
           <div class="hbar"><span class="lbl">Technical severity</span><div class="trk"><div class="fil" style="width: {{ 100 * vf.severity }}%"></div></div><span class="v">{{ '%.2f'|format(vf.severity) }}</span></div>
           <div class="hbar"><span class="lbl">Exploitation</span><div class="trk"><div class="fil" style="width: {{ 100 * vf.exploit }}%"></div></div><span class="v">{{ '%.2f'|format(vf.exploit) }}</span></div>
           <div class="small text-3 mt-1">Exploitation based on: {{ vf.exploit_basis }}</div>
-          {% for gtext in vf.gaps %}<div class="gap-note">Evidence gap: {{ gtext }}</div>{% endfor %}
+          {% for gtext in vf.gaps %}<div class="gap-note"><i class="bi bi-question-circle me-1"></i>{{ gtext }}</div>{% endfor %}
         </div>
       </div></div>
 
     {% if v.in_kev %}
-    <div class="card-x mb-3"><div class="card-head"><h2>CISA Known Exploited Vulnerabilities</h2></div>
+    <div class="card-x mb-3"><div class="card-head"><h2><i class="bi bi-fire me-1" style="color:var(--critical)"></i>CISA Known Exploited</h2></div>
       <div class="card-body-x"><dl class="kv">
         <dt>Name</dt><dd>{{ (kev.name if kev else v.title) }}</dd>
         <dt>Added</dt><dd>{{ ((kev.date_added if kev else v.kev_date_added))|date }}</dd>
@@ -78,13 +78,13 @@
         <dt>Required action</dt><dd class="small">{{ (kev.required_action if kev else v.kev_action) or '—' }}</dd>
         {% set rw = kev.ransomware if kev else v.kev_ransomware %}{% if rw %}<dt>Ransomware use</dt><dd>{{ rw }}</dd>{% endif %}
       </dl>
-      <div class="rule-note">Rules R1/R2: findings of this CVE score at least 75 (90 when exposed).</div></div></div>
+      <div class="rule-note"><i class="bi bi-sign-turn-right me-1"></i>Guard-rails R1/R2 raise every finding of this CVE to at least 75 (90 when exposed).</div></div></div>
     {% endif %}
 
     {% if vector %}
     <div class="card-x"><div class="card-head"><h2>CVSS metrics</h2></div>
       <div class="card-body-x"><dl class="kv">{% for k, val in vector %}<dt>{{ k }}</dt><dd>{{ val }}</dd>{% endfor %}</dl>
-      {% if v.cve_id %}<a class="small d-inline-block mt-3" href="https://nvd.nist.gov/vuln/detail/{{ v.cve_id }}" target="_blank" rel="noopener">View on nvd.nist.gov</a>{% endif %}</div></div>
+      {% if v.cve_id %}<a class="small d-inline-block mt-3" href="https://nvd.nist.gov/vuln/detail/{{ v.cve_id }}" target="_blank" rel="noopener">View on nvd.nist.gov <i class="bi bi-box-arrow-up-right"></i></a>{% endif %}</div></div>
     {% endif %}
   </div>
 </div>
