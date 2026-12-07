@@ -1,10 +1,11 @@
 """routes/reports.py - FR6 Reporting and FR7 evaluation (before/after, model comparison)."""
-from flask import Blueprint, render_template
+from flask import Blueprint, abort, render_template, request
 
-from core import analytics
+from core import analytics, comparison
 from core.database import get_db
 from core.risk_engine import COMPONENTS, load_model
 from core.security import audit, login_required
+from routes import csv_response
 
 bp = Blueprint("reports", __name__, url_prefix="/reports")
 
@@ -30,3 +31,39 @@ def executive():
                            top_findings=analytics.top_findings(conn, 10), sp=analytics.severity_priority(conn),
                            reassess=analytics.reassessment_stats(conn), intel=analytics.intel_coverage(conn),
                            model=load_model(conn), components=COMPONENTS)
+
+
+# ---- Scan comparison (Objective 7: before/after evidence for one asset) ------------------------
+def _comparison_args(conn):
+    scan_rows = comparison.scans(conn)
+    da, db = comparison.default_pair(scan_rows)
+    asset = comparison.find_asset(conn, request.args.get("asset", ""))
+    a = request.args.get("a", type=int) or da
+    b = request.args.get("b", type=int) or db
+    return scan_rows, asset, a, b
+
+
+@bp.route("/compare")
+@login_required
+def compare():
+    conn = get_db()
+    scan_rows, asset, a, b = _comparison_args(conn)
+    result = None
+    if asset is not None and a and b:
+        result = comparison.compare(conn, asset["id"], a, b)
+    return render_template("reports/compare.html", scans=scan_rows, asset=asset, a=a, b=b, result=result,
+                           query=request.args.get("asset", ""), groups=comparison.GROUPS,
+                           priorities=comparison.PRIORITIES, severities=comparison.SEVERITIES)
+
+
+@bp.route("/compare.csv")
+@login_required
+def compare_csv():
+    conn = get_db()
+    _scans, asset, a, b = _comparison_args(conn)
+    if asset is None or not (a and b):
+        abort(404)
+    result = comparison.compare(conn, asset["id"], a, b)
+    audit("EXPORT", f"scan comparison {asset['asset_tag']} scans {a} vs {b}")
+    return csv_response(f"scan-comparison-{asset['asset_tag']}.csv", comparison.CSV_HEADER,
+                        comparison.csv_rows(result))

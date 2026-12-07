@@ -290,7 +290,7 @@ class WebSecurityTests(unittest.TestCase):
         c, _ = self.login()
         for url in ("/", "/findings/", "/findings/1", "/assets/", "/assets/1", "/assets/1/edit", "/vulnerabilities/",
                     "/vulnerabilities/1", "/vulnerabilities/new", "/search?q=web", "/remediation/",
-                    "/remediation/reassessment", "/import/", "/intel/", "/reports/", "/reports/executive",
+                    "/remediation/reassessment", "/import/", "/intel/", "/reports/", "/reports/executive", "/reports/compare", "/reports/compare?asset=h1",
                     "/risk-model", "/users", "/audit"):
             self.assertEqual(c.get(url).status_code, 200, url)
 

@@ -9,6 +9,7 @@ Groups
   NmapFeedTests       Nmap sets last scanned / discovered, exposure from services, links to findings
   AssetPageTests      "Not assigned" owner, inactive controls, zero deduction explained
   MethodologyTests    Risk Model page and thesis guide cite the sources and justify every weight
+  ScanComparisonTests baseline vs rescan for one asset: fixed / still open / new, risk, CSV
 """
 import os
 import re
@@ -301,6 +302,44 @@ class MethodologyTests(unittest.TestCase):
         for src in self.SOURCES:
             self.assertIn(src, html, src)
             self.assertIn(src, guide, src)
+
+
+class ScanComparisonTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app, cls.tmp = make_app()
+        conn = database.connect(cls.app.config["DATABASE"])
+        run_import(conn, "base.csv", b"hostname,title,cve_id,cvss_score\nh1,A,CVE-A,9.8\nh1,B,CVE-B,7.5\n"
+                   b"h1,C,CVE-C,5.0\n", "t", scan_type="baseline", scan_name="Base", when="2026-01-01 08:00:00")
+        run_import(conn, "re.csv", b"hostname,title,cve_id,cvss_score\nh1,B,CVE-B,7.5\nh1,D,CVE-D,6.1\n",
+                   "t", scan_type="rescan", scan_name="Rescan", when="2026-02-01 08:00:00")
+        conn.close()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_groups_and_risk(self):
+        from core import comparison
+        conn = database.connect(self.app.config["DATABASE"])
+        r = comparison.compare(conn, 1, 2, 1)                       # given in the wrong order
+        conn.close()
+        self.assertTrue(r["swapped"])
+        self.assertEqual(r["n"], {"fixed": 2, "still": 1, "new": 1})
+        names = {g: sorted(x["vuln_ref"] for x in r["rows"][g]) for g in r["rows"]}
+        self.assertEqual(names, {"fixed": ["CVE-A", "CVE-C"], "still": ["CVE-B"], "new": ["CVE-D"]})
+        self.assertLess(r["risk_after"], r["risk_before"])
+        self.assertEqual(sum(v["before"] for v in r["by_priority"].values()), 3)
+
+    def test_page_and_csv(self):
+        c = login(self.app)
+        html = c.get("/reports/compare?asset=h1&a=1&b=2").text
+        self.assertIn("Fixed (gone)", html)
+        self.assertIn("Scan comparison", html)
+        csv_text = c.get("/reports/compare.csv?asset=h1&a=1&b=2").text
+        self.assertTrue(csv_text.startswith("group,finding_id"))
+        self.assertEqual(csv_text.count("Fixed (gone)"), 2)
+        self.assertEqual(c.get("/reports/compare.csv?asset=nope").status_code, 404)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Scan comparison{% endblock %}
+{% block content %}
+{% call ui.page_head('Scan comparison', 'Before and after for one asset: what two scans found.', [('Reports', url_for('reports.index'))]) %}
+  {% if result %}<a class="btn btn-ghost" href="{{ url_for('reports.compare_csv', asset=asset.asset_tag, a=result.scan_a.id, b=result.scan_b.id) }}">Export CSV</a>{% endif %}
+{% endcall %}
+
+<form class="card-x mb-3" method="get" action="{{ url_for('reports.compare') }}"><div class="card-body-x">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-4"><label class="form-label small" for="asset">Asset</label>
+      <input class="form-control" id="asset" name="asset" value="{{ query }}" placeholder="Asset tag, hostname, IP or ID" required></div>
+    <div class="col-md-3"><label class="form-label small" for="a">Before (scan A)</label>
+      <select class="form-select" id="a" name="a">{% for s in scans|reverse %}<option value="{{ s.id }}" {{ 'selected' if s.id == a }}>{{ s.imported_at|date }} · {{ s.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><label class="form-label small" for="b">After (scan B)</label>
+      <select class="form-select" id="b" name="b">{% for s in scans|reverse %}<option value="{{ s.id }}" {{ 'selected' if s.id == b }}>{{ s.imported_at|date }} · {{ s.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><button class="btn btn-primary w-100">Compare</button></div>
+  </div>
+  {% if query and not asset %}<div class="small text-danger mt-2">No asset matches "{{ query }}".</div>{% endif %}
+  <div class="small text-3 mt-2">A finding counts in a scan if it had been detected by then and was not yet verified closed. Risk uses current scores.</div>
+</div></form>
+
+{% if result %}
+{% set r = result %}
+<div class="d-flex flex-wrap align-items-baseline gap-2 mb-2">
+  <h2 class="h5 mb-0"><a href="{{ url_for('assets.detail', asset_id=asset.id) }}">{{ asset.hostname }}</a></h2>
+  <span class="small text-3">{{ asset.asset_tag }} · {{ asset.asset_type }} · {{ asset.exposure }}</span>
+</div>
+<p class="small text-2 mb-3">{{ r.scan_a.name }} {{ ui.scan_origin(r.scan_a.source) }} ({{ r.scan_a.imported_at|datetime }})
+  compared with {{ r.scan_b.name }} {{ ui.scan_origin(r.scan_b.source) }} ({{ r.scan_b.imported_at|datetime }}).
+  {% if r.swapped %}The scans were swapped so that A is the earlier one.{% endif %}</p>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3">{{ ui.kpi('Fixed (gone)', r.n.fixed|num, 'check2-circle', 'Present in A, not in B', 'good') }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Still open', r.n.still|num, 'hourglass', 'Present in both scans', 'warning') }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('New', r.n.new|num, 'plus-circle', 'Present in B only', 'critical') }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Total risk', r.risk_before|num ~ ' → ' ~ r.risk_after|num, 'graph-down',
+      ('No findings in scan A' if r.risk_change_pct is none else ('%+.1f'|format(r.risk_change_pct)) ~ '% (' ~ r.n_before ~ ' → ' ~ r.n_after ~ ' findings)'), 'accent') }}</div>
+</div>
+
+<div class="row g-3 mb-3">
+  {% for title, table, keys in [('By priority', r.by_priority, priorities), ('By CVSS severity', r.by_severity, severities)] %}
+  <div class="col-xl-6"><div class="card-x h-100"><div class="card-head"><h2>{{ title }}</h2></div>
+    <div class="table-wrap"><table class="table-x compact">
+      <thead><tr><th></th><th class="num-cell">Before (A)</th><th class="num-cell">Fixed</th><th class="num-cell">Still open</th><th class="num-cell">New</th><th class="num-cell">After (B)</th></tr></thead>
+      <tbody>{% for k in keys %}{% set c = table[k] %}{% if c.before or c.after or k in priorities %}
+        <tr><td>{{ ui.priority(k) if k in priorities else k }}</td><td class="num-cell">{{ c.before }}</td><td class="num-cell">{{ c.fixed }}</td>
+          <td class="num-cell">{{ c.still }}</td><td class="num-cell">{{ c.new }}</td><td class="num-cell fw-semibold">{{ c.after }}</td></tr>{% endif %}{% endfor %}</tbody>
+    </table></div></div></div>
+  {% endfor %}
+</div>
+
+{% for key, label in groups %}
+<div class="card-x mb-3"><div class="card-head"><h2>{{ label }}</h2><span class="small text-3">{{ r.n[key] }} finding{{ '' if r.n[key] == 1 else 's' }}</span></div>
+  {% if r.rows[key] %}<div class="table-wrap"><table class="table-x compact">
+    <thead><tr><th>ID</th><th>Vulnerability</th><th>CVSS</th><th>Risk</th><th>Priority</th><th>Status now</th></tr></thead>
+    <tbody>{% for f in r.rows[key][:200] %}<tr data-href="{{ url_for('findings.detail', finding_id=f.id) }}">
+      <td class="mono small">{{ f.id|fref }}</td>
+      <td><div class="text-truncate" style="max-width:520px">{{ f.title }}</div><div class="small text-3 mono">{{ f.vuln_ref }}{% if f.port %} · port {{ f.port }}{% endif %} {{ ui.kev(f.is_kev) }}</div></td>
+      <td>{{ ui.sev_from_cvss(f.cvss_score) }}</td><td>{{ ui.risk(f.risk_score, f.priority) }}</td><td>{{ ui.priority(f.priority) }}</td>
+      <td>{{ ui.status(f.status) }}</td></tr>{% endfor %}</tbody></table></div>
+    {% if r.rows[key]|length > 200 %}<div class="small text-3 p-3">First 200 shown; the CSV has all of them.</div>{% endif %}
+  {% else %}{{ ui.empty('None.') }}{% endif %}
+</div>
+{% endfor %}
+{% elif not query %}
+<div class="card-x"><div class="card-body-x">{{ ui.empty('Enter an asset to compare its baseline and latest scan.') }}</div></div>
+{% endif %}
+{% endblock %}

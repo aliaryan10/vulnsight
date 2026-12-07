@@ -39,7 +39,7 @@
     <nav class="nav-section">
       <div class="nav-label">Overview</div>
       {{ nav('dashboard.index', url_for('dashboard.index'), 'grid-1x2', 'Dashboard', exact=true) }}
-      {{ nav('reports.', url_for('reports.index'), 'graph-up-arrow', 'Reports & Evaluation') }}
+      {{ nav('reports.index', url_for('reports.index'), 'graph-up-arrow', 'Reports & Evaluation', exact=true) }}
     </nav>
     <nav class="nav-section">
       <div class="nav-label">Vulnerability Management</div>
@@ -48,6 +48,7 @@
       {{ nav('assets.', url_for('assets.index'), 'hdd-network', 'Assets') }}
       {{ nav('remediation.board', url_for('remediation.board'), 'kanban', 'Remediation', exact=true) }}
       {{ nav('remediation.reassessment', url_for('remediation.reassessment'), 'patch-check', 'Reassessment', exact=true, count=nav_counts.verify, warn=true) }}
+      {{ nav('reports.compare', url_for('reports.compare'), 'arrow-left-right', 'Scan comparison', exact=true) }}
     </nav>
     <nav class="nav-section">
       <div class="nav-label">Data &amp; Intelligence</div>

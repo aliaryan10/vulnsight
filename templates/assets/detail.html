@@ -3,6 +3,7 @@
 {% block title %}{{ asset.hostname }}{% endblock %}
 {% block content %}
 {% call ui.page_head(asset.hostname, asset.asset_tag ~ ' · ' ~ asset.asset_type ~ ' · ' ~ (asset.operating_system or 'OS unknown'), [('Assets', url_for('assets.index'))]) %}
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('reports.compare', asset=asset.asset_tag) }}">Compare scans</a>
   <a class="btn btn-ghost btn-sm" href="{{ url_for('findings.index', asset=asset.id, status='all') }}">All findings</a>
   {% if can('analyst') %}<a class="btn btn-primary btn-sm" href="{{ url_for('assets.edit', asset_id=asset.id) }}">Edit asset</a>{% endif %}
 {% endcall %}
