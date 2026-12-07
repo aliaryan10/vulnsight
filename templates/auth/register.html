@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Create account{% endblock %}
+{% block title %}Request access{% endblock %}
 {% block public %}
 <div class="auth-wrap">
   {% include "auth/_side.html" %}
   <main class="auth-main">
     <div class="auth-card">
       <div class="d-flex justify-content-between align-items-start mb-4">
-        <div><h1 class="mb-1">Create an account</h1><p class="text-2 mb-0">An administrator approves new accounts before first sign-in.</p></div>
+        <div><h1 class="mb-1">Request access</h1><p class="text-2 mb-0">An administrator reviews each request before the account can sign in.</p></div>
         <button class="icon-btn" id="themeToggle" type="button" title="Switch light / dark theme"><i class="bi bi-moon-stars theme-light-only"></i><i class="bi bi-sun theme-dark-only"></i></button>
       </div>
       <form method="post" novalidate>
@@ -30,9 +30,10 @@
           <label class="form-label" for="reason">Why do you need access? (optional)</label>
           <input class="form-control" id="reason" name="reason" maxlength="200" value="{{ form.get('reason', '') }}" placeholder="e.g. SOC analyst, remediation owner">
         </div>
-        <button class="btn btn-primary btn-lg w-100">Request account</button>
+        <button class="btn btn-primary btn-lg w-100">Submit request</button>
       </form>
-      <p class="text-center mt-4 mb-0 text-2">Already have an account? <a href="{{ url_for('auth.login') }}" class="fw-semibold">Sign in</a></p>
+      <p class="text-center mt-4 mb-0 text-2 small">Already have an account? <a href="{{ url_for('auth.login') }}" class="fw-semibold">Sign in</a></p>
+      <p class="auth-notice"><i class="bi bi-shield-exclamation me-1"></i>Authorised users only. Activity on this system is monitored and logged.</p>
     </div>
   </main>
 </div>

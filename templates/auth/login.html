@@ -6,7 +6,7 @@
   <main class="auth-main">
     <div class="auth-card">
       <div class="d-flex justify-content-between align-items-start mb-4">
-        <div><h1 class="mb-1">Sign in</h1><p class="text-2 mb-0">Welcome back. Enter your account details.</p></div>
+        <div><h1 class="mb-1">Sign in</h1><p class="text-2 mb-0">Use your {{ APP_NAME }} account.</p></div>
         <button class="icon-btn" id="themeToggle" type="button" title="Switch light / dark theme"><i class="bi bi-moon-stars theme-light-only"></i><i class="bi bi-sun theme-dark-only"></i></button>
       </div>
       <form method="post" autocomplete="on" novalidate>
@@ -22,14 +22,9 @@
         <button class="btn btn-primary btn-lg w-100">Sign in</button>
       </form>
       {% if config.ALLOW_REGISTRATION %}
-      <p class="text-center mt-4 mb-0 text-2">New to {{ APP_NAME }}? <a href="{{ url_for('auth.register') }}" class="fw-semibold">Create an account</a></p>
+      <p class="text-center mt-4 mb-0 text-2 small">No account? <a href="{{ url_for('auth.register') }}" class="fw-semibold">Request access</a></p>
       {% endif %}
-      <div class="card-x mt-4 p-3 small">
-        <div class="small-caps mb-2">Demo accounts</div>
-        <div class="d-flex justify-content-between"><span><b>admin</b> / Admin@123</span><span class="text-3">Administrator</span></div>
-        <div class="d-flex justify-content-between"><span><b>analyst</b> / Analyst@123</span><span class="text-3">Analyst</span></div>
-        <div class="d-flex justify-content-between"><span><b>viewer</b> / Viewer@123</span><span class="text-3">Read-only</span></div>
-      </div>
+      <p class="auth-notice"><i class="bi bi-shield-exclamation me-1"></i>Authorised users only. Activity on this system is monitored and logged.</p>
     </div>
   </main>
 </div>

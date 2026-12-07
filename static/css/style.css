@@ -335,7 +335,17 @@ a.kpi:hover { text-decoration: none; border-color: var(--border-strong); box-sha
 
 /* ---- 9. Auth pages, responsive, print ---------------------------------------- */
 .auth-wrap { min-height: 100vh; display: grid; grid-template-columns: 1.05fr 1fr; }
-.auth-side { background: linear-gradient(150deg, #1e3a8a 0%, #2563eb 55%, #4f46e5 100%); color: #fff; padding: 56px; display: flex; flex-direction: column; justify-content: space-between; }
+.auth-side { background: #1e3a8a; color: #fff; padding: 48px 56px; display: flex; flex-direction: column; justify-content: space-between; }
+[data-bs-theme="dark"] .auth-side { background: #0f1f3d; border-right: 1px solid var(--border); }
+.auth-mark { background: #fff; color: #1e3a8a; }
+.auth-side-tag { font-size: 13px; color: rgba(255, 255, 255, .75); margin-top: 4px; }
+.auth-caps { max-width: 440px; }
+.auth-caps li { display: flex; gap: 14px; padding: 14px 0; border-top: 1px solid rgba(255, 255, 255, .14); color: rgba(255, 255, 255, .78); font-size: 14px; }
+.auth-caps li:last-child { border-bottom: 1px solid rgba(255, 255, 255, .14); }
+.auth-caps i { font-size: 19px; color: #fff; flex: 0 0 22px; }
+.auth-caps b { display: block; color: #fff; font-weight: 600; margin-bottom: 2px; }
+.auth-side-foot { font-size: 12px; color: rgba(255, 255, 255, .62); letter-spacing: .02em; }
+.auth-notice { margin: 28px 0 0; padding-top: 16px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-3); text-align: center; }
 .auth-side h2 { color: #fff; font-weight: 800; font-size: 2rem; letter-spacing: -.02em; }
 .auth-side p { color: rgba(255, 255, 255, .85); }
 .auth-side .feat { display: flex; gap: 12px; margin-bottom: 16px; color: rgba(255, 255, 255, .9); }

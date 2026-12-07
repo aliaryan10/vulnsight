@@ -2,7 +2,7 @@
 tests/test_improvements.py - Tests for the second improvement round (run: python -m unittest -v).
 
 Groups
-  SignInPageTests     plain sign-in: monitoring notice, no demo accounts, request-access link
+  SignInPageTests     two-panel sign-in: navy panel, monitoring notice, no demo accounts, request access
   TimezoneTests       timestamps stored in UTC, shown in config.TIMEZONE (Asia/Bahrain)
   ScanLabelTests      generated scans are labelled "Synthetic dataset", real imports as lab scans
   DashboardTests      highest-risk assets ordering and toggle, natural overlap wording
@@ -58,17 +58,30 @@ class SignInPageTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def test_login_page_is_plain(self):
+    def test_login_page_two_panels(self):
         html = self.app.test_client().get("/login").text
+        self.assertIn("auth-side", html)                                  # navy left panel
+        self.assertIn("Risk-based vulnerability management", html)
+        self.assertIn("Information Security · Authorised use only", html)
+        self.assertEqual(html.count("<li><i class=\"bi"), 3)              # three capability lines
         self.assertIn("Authorised users only. Activity on this system is monitored and logged.", html)
         self.assertIn("Request access", html)
-        for gone in ("Admin@123", "Demo accounts", "Fix what matters first", "Welcome back", "gradient"):
+        for gone in ("Admin@123", "Demo accounts", "Fix what matters first", "Welcome back", "Research prototype"):
             self.assertNotIn(gone, html)
 
     def test_register_page_matches(self):
         html = self.app.test_client().get("/register").text
-        self.assertIn("auth-card", html)
+        self.assertIn("auth-side", html)
+        self.assertIn("<h1 class=\"mb-1\">Request access</h1>", html)
         self.assertIn("monitored and logged", html)
+
+    def test_left_panel_has_no_gradient_and_hides_on_small_screens(self):
+        with open(os.path.join(os.path.dirname(DATA), "static", "css", "style.css"), encoding="utf-8") as fh:
+            css = fh.read()
+        rule = re.search(r"\.auth-side \{[^}]*\}", css).group(0)
+        self.assertNotIn("gradient", rule)
+        self.assertIn("#1e3a8a", rule)
+        self.assertRegex(css, r"@media \(max-width: 992px\)[^@]*\.auth-side \{ display: none; \}")
 
     def test_readme_documents_default_accounts(self):
         with open(os.path.join(os.path.dirname(os.path.dirname(__file__)), "README.md"), encoding="utf-8") as fh:

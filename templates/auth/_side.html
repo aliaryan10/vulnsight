@@ -1,14 +1,13 @@
-<aside class="auth-side">
+{# Left panel of the sign-in and request-access pages (hidden on small screens). #}
+<aside class="auth-side" aria-label="{{ APP_NAME }}">
   <div class="d-flex align-items-center gap-2">
-    <div class="brand-mark" style="background:rgba(255,255,255,.18)"><i class="bi bi-shield-lock-fill"></i></div>
-    <span class="fw-bold fs-5">{{ APP_NAME }}</span>
+    <div class="brand-mark auth-mark"><i class="bi bi-shield-lock-fill"></i></div>
+    <div><div class="fw-bold fs-5 lh-1">{{ APP_NAME }}</div><div class="auth-side-tag">Risk-based vulnerability management</div></div>
   </div>
-  <div>
-    <h2 class="mb-3">Fix what matters first.</h2>
-    <p class="mb-4">Risk-based vulnerability management that combines CVSS with business context, real-world exploitation and who uses each device.</p>
-    <div class="feat"><i class="bi bi-diagram-3"></i><div><b>Contextual risk score</b>Severity, business impact, exposure, exploitation (CISA KEV / EPSS) and access & targeting.</div></div>
-    <div class="feat"><i class="bi bi-broadcast-pin"></i><div><b>Live threat intelligence</b>NVD API 2.0, FIRST EPSS and CISA KEV, with offline fallback.</div></div>
-    <div class="feat"><i class="bi bi-patch-check"></i><div><b>Verified remediation</b>Workflow with SLAs, rescans and before/after evidence.</div></div>
-  </div>
-  <p class="small mb-0">Research prototype · synthetic and lab data only</p>
+  <ul class="auth-caps list-unstyled mb-0">
+    <li><i class="bi bi-sliders"></i><div><b>Contextual risk scoring</b>CVSS combined with asset criticality, exposure, exploitation and ownership.</div></li>
+    <li><i class="bi bi-broadcast-pin"></i><div><b>Threat-intelligence enrichment</b>NVD, FIRST EPSS and the CISA Known Exploited Vulnerabilities catalogue.</div></li>
+    <li><i class="bi bi-patch-check"></i><div><b>Verified remediation</b>Assignment, SLA tracking, and closure only after a retest or rescan.</div></li>
+  </ul>
+  <p class="auth-side-foot mb-0">Information Security · Authorised use only</p>
 </aside>
