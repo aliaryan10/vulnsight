@@ -100,16 +100,20 @@
   </div>
   <div class="col-xl-6">
     <div class="card-x h-100">
-      <div class="card-head"><div><h2>Highest-risk assets</h2><p class="hint">Sum of active risk per asset.</p></div><a class="small" href="{{ url_for('assets.index') }}">All assets</a></div>
+      <div class="card-head" id="top-assets"><div><h2>Highest-risk assets</h2><p class="hint">{{ 'By total active risk' if asset_order == 'total' else 'By P1 count, then highest single risk' }}</p></div>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Sort assets">
+          <a class="btn {{ 'btn-primary' if asset_order == 'p1' else 'btn-ghost' }}" href="{{ url_for('dashboard.index') }}#top-assets">P1 first</a>
+          <a class="btn {{ 'btn-primary' if asset_order == 'total' else 'btn-ghost' }}" href="{{ url_for('dashboard.index', assets='total') }}#top-assets">Total risk</a></div></div>
       <div class="table-wrap"><table class="table-x compact">
-        <thead><tr><th>Asset</th><th>Owner</th><th class="num-cell">Active</th><th class="num-cell">P1</th><th class="num-cell">Total risk</th></tr></thead>
+        <thead><tr><th>Asset</th><th>Owner</th><th class="num-cell">Active</th><th class="num-cell">P1</th><th class="num-cell">Max risk</th><th class="num-cell">Total risk</th></tr></thead>
         <tbody>
         {% for a in top_assets %}
           <tr data-href="{{ url_for('assets.detail', asset_id=a.id) }}">
             <td><div class="fw-semibold">{{ a.hostname }}</div><div class="small text-3">{{ a.asset_tag }} · {{ a.asset_type }}</div></td>
             <td class="small">{{ a.owner_role }}<div class="text-3">{{ a.exposure }}</div></td>
-            <td class="num-cell">{{ a.open_findings }}</td><td class="num-cell">{{ a.p1_findings }}</td>
-            <td class="num-cell fw-bold">{{ a.risk_total|num }}</td></tr>
+            <td class="num-cell">{{ a.open_findings }}</td><td class="num-cell {{ 'fw-bold' if asset_order == 'p1' }}">{{ a.p1_findings }}</td>
+            <td class="num-cell">{{ a.max_risk|num(1) }}</td>
+            <td class="num-cell {{ 'fw-bold' if asset_order == 'total' }}">{{ a.risk_total|num }}</td></tr>
         {% endfor %}
         </tbody></table></div>
     </div>

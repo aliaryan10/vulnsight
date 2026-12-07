@@ -14,9 +14,10 @@ bp = Blueprint("dashboard", __name__)
 @login_required
 def index():
     conn = get_db()
-    return render_template("dashboard.html", kpi=analytics.kpis(conn), dist=analytics.distributions(conn),
+    asset_order = "total" if request.args.get("assets") == "total" else "p1"
+    return render_template("dashboard.html", asset_order=asset_order, kpi=analytics.kpis(conn), dist=analytics.distributions(conn),
                            trend=analytics.trend(conn), sp=analytics.severity_priority(conn),
-                           intel=analytics.intel_coverage(conn), top_assets=analytics.top_assets(conn, 8),
+                           intel=analytics.intel_coverage(conn), top_assets=analytics.top_assets(conn, 8, asset_order),
                            top_findings=analytics.top_findings(conn, 8),
                            recent_scans=conn.execute("SELECT * FROM scans ORDER BY datetime(imported_at) DESC, id DESC LIMIT 4").fetchall())
 

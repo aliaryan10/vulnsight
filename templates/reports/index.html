@@ -46,7 +46,7 @@
 </div>
 
 <div class="card-x mb-3"><div class="card-head"><div><h2>Top {{ ranking.limit }}: CVSS ranking versus risk ranking</h2>
-  <p class="hint">Only {{ ranking.overlap }} of {{ ranking.limit }} findings appear in both lists. Of the {{ ranking.kev_total|num }} active known-exploited findings, the top {{ ranking.kev_total|num }} by risk contain {{ ranking.kev_recall_risk }}%; by CVSS only {{ ranking.kev_recall_cvss }}%.</p></div></div>
+  <p class="hint">{{ overlap_text(ranking.overlap, ranking.limit) }} Of the {{ ranking.kev_total|num }} active known-exploited findings, the top {{ ranking.kev_total|num }} by risk contain {{ ranking.kev_recall_risk }}%; by CVSS only {{ ranking.kev_recall_cvss }}%.</p></div></div>
   <div class="row g-0">
     {% for title, rows, st in [('Ranked by CVSS only', ranking.by_cvss, ranking.cvss_stats), ('Ranked by contextual risk', ranking.by_risk, ranking.risk_stats)] %}
     <div class="col-lg-6 {{ 'border-end' if loop.first }}">

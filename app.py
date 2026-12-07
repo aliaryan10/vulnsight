@@ -19,6 +19,7 @@ from flask import Flask, g, render_template
 from config import Config
 from core import database, security, timeutil
 from core import reference as ref
+from core.analytics import overlap_text
 from core.risk_engine import CRITICALITY_LABELS, PRIORITY_LABELS, Model, save_model
 
 DEFAULT_USERS = [
@@ -75,6 +76,7 @@ def register_template_helpers(app: Flask) -> None:
             "today": timeutil.local_today(),
             "now": timeutil.local_now(),
             "TZ_LABEL": timeutil.tz_label(),
+            "overlap_text": overlap_text,
             "nav_counts": nav_counts() if g.get("user") else {},
         }
 

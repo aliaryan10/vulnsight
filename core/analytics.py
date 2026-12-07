@@ -111,10 +111,21 @@ def distributions(conn) -> dict:
     return cached("distributions", _distributions, conn)
 
 
-def top_assets(conn, limit=10) -> list:
-    return conn.execute("""SELECT id, asset_tag, hostname, asset_type, device_class, owner_role, criticality, exposure,
-                                  open_findings, p1_findings, risk_total, max_risk
-                             FROM assets ORDER BY risk_total DESC LIMIT ?""", (limit,)).fetchall()
+TOP_ASSET_ORDER = {
+    # default: the assets with the most critical work first, then the single worst finding
+    "p1": "p1_findings DESC, max_risk DESC, risk_total DESC",
+    # alternative: total open risk (favours assets with many low findings)
+    "total": "risk_total DESC, p1_findings DESC",
+}
+
+
+def top_assets(conn, limit=10, order="p1") -> list:
+    """Highest-risk assets. order='p1' ranks by P1 count, then highest single risk score;
+    order='total' ranks by the sum of active risk."""
+    sql = TOP_ASSET_ORDER.get(order, TOP_ASSET_ORDER["p1"])
+    return conn.execute(f"""SELECT id, asset_tag, hostname, asset_type, device_class, owner_role, criticality, exposure,
+                                   open_findings, p1_findings, risk_total, max_risk
+                              FROM assets WHERE open_findings > 0 ORDER BY {sql}, id LIMIT ?""", (limit,)).fetchall()
 
 
 def top_findings(conn, limit=10) -> list:
@@ -178,6 +189,17 @@ def _ranking(conn, limit=15) -> dict:
             "cvss_stats": stats(by_cvss), "risk_stats": stats(by_risk),
             "kev_total": kev_total, "kev_recall_cvss": _pct(kev_in_cvss, kev_total),
             "kev_recall_risk": _pct(kev_in_risk, kev_total)}
+
+
+def overlap_text(overlap: int, limit: int) -> str:
+    """Plain-English sentence for how many findings two top-N lists share."""
+    if overlap <= 0:
+        return f"None of the {limit} findings appear in both lists."
+    if overlap >= limit:
+        return f"All {limit} findings appear in both lists."
+    if overlap == 1:
+        return f"Only 1 of the {limit} findings appears in both lists."
+    return f"{overlap} of the {limit} findings appear in both lists."
 
 
 def ranking_comparison(conn) -> dict:
