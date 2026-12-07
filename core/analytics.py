@@ -185,8 +185,13 @@ def ranking_comparison(conn) -> dict:
 
 
 # ---- Trend (weekly, reconstructed from first_seen / closed_at) ------------------------------
-def _trend(conn, weeks=26) -> dict:
+def _trend(conn, weeks=52) -> dict:
+    """Weekly series over the last year, starting no earlier than the first scan."""
     end = datetime.now(timezone.utc).replace(tzinfo=None, hour=23, minute=59, second=59)
+    first_scan = conn.execute("SELECT MIN(datetime(imported_at)) FROM scans").fetchone()[0]
+    if first_scan:
+        since = (end - datetime.fromisoformat(first_scan)).days // 7 + 1
+        weeks = max(2, min(weeks, since))
     points = [end - timedelta(weeks=i) for i in range(weeks - 1, -1, -1)]
     first = points[0].strftime("%Y-%m-%d %H:%M:%S")
     # state before the window, then weekly deltas

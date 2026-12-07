@@ -56,7 +56,7 @@
             <li class="{{ 'good' if h.to_status == 'Closed' else 'bad' if h.from_status == 'Retest' and h.to_status == 'Open' }}">
               <b>{{ h.from_status or 'New' }} → {{ h.to_status }}</b> <span class="text-3">by {{ h.changed_by }}</span>
               <div class="when">{{ h.changed_at|datetime }}</div>{% if h.note %}<div class="small text-2">{{ h.note }}</div>{% endif %}</li>
-            {% else %}<li>First detected {{ f.first_seen|date }}{% if scan %} by {{ scan.name }}{% endif %}.</li>{% endfor %}
+            {% else %}<li>First detected {{ f.first_seen|date }}{% if scan %} by {{ scan.name }} {{ ui.scan_origin(scan.source) }}{% endif %}.</li>{% endfor %}
           </ul></div></div>
       </div>
       <div class="col-md-6">

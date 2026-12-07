@@ -715,9 +715,13 @@ def gen_findings(rng, assets, vulns, scans):
         for vi in chosen:
             v = vulns[vi]
             published = datetime.fromisoformat(v["published"])
-            # first scan after publication (about 40 % of the backlog already exists at baseline)
+            # first scan after publication. Older vulnerabilities mostly exist at baseline; the rest
+            # are discovered during the year as scan coverage grows
             eligible = [i for i, d in enumerate(scan_dates) if d >= published + timedelta(days=3)]
-            si = eligible[0] if (eligible[0] > 0 or rng.random() < .42) else rng.choice(eligible)
+            if eligible[0] > 0 or rng.random() < .6:
+                si = eligible[0]
+            else:
+                si = rng.choice(eligible)
             out.append((a["asset_tag"], v["vuln_ref"], v["default_port"], v["protocol"], v["service"],
                         si + 1, scan_dates[si].strftime("%Y-%m-%d %H:%M:%S")))
     return out[:N_FINDINGS]

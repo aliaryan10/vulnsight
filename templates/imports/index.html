@@ -50,7 +50,7 @@
     <thead><tr><th>Scan</th><th>Type</th><th>Source</th><th>Imported</th><th class="num-cell">Records</th><th class="num-cell">New</th><th class="num-cell">Updated</th><th class="num-cell">Verified fixed</th><th class="num-cell">Reopened</th></tr></thead>
     <tbody>{% for s in scans %}<tr>
       <td><div class="fw-semibold">{{ s.name }}</div>{% if s.filename %}<div class="small text-3 mono">{{ s.filename }}</div>{% endif %}</td>
-      <td><span class="badge-x tag">{{ s.scan_type }}</span></td><td class="small">{{ s.source }}</td>
+      <td><span class="badge-x tag">{{ s.scan_type }}</span></td><td class="small">{{ ui.scan_origin(s.source) }} <span class="text-2">{{ s.source }}</span></td>
       <td class="small">{{ s.imported_at|datetime }}<div class="text-3">{{ s.imported_by or '' }}</div></td>
       <td class="num-cell">{{ s.records_total|num }}</td><td class="num-cell">{{ s.records_new|num }}</td><td class="num-cell">{{ s.records_updated|num }}</td>
       <td class="num-cell">{{ s.records_closed|num }}</td><td class="num-cell">{{ s.records_reopened|num }}</td></tr>

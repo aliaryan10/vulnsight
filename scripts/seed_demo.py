@@ -11,7 +11,7 @@ Steps
   3. Compute risk factors and score every finding (core/risk_engine.py).
   4. SIMULATE remediation: for each finding, a time-to-fix is drawn from a
      log-normal distribution centred on its SLA (P1 fastest, P4 slowest);
-     some findings stay in the backlog, ~7 % of fixes fail verification and
+     a small share stays in the backlog, ~7 % of fixes fail verification and
      are reopened. Verification is done manually or by the next monthly
      rescan. Every step is written to remediation_history / reassessments.
   5. Write data/samples/rescan_sample.csv - a follow-up scan to import live
@@ -33,14 +33,18 @@ from core import risk_engine
 from core.database import bump_data_version
 
 SEED = 7
+SYNTHETIC_SOURCE = "Synthetic dataset"   # honest label for generated scans (real imports keep Nmap / OpenVAS)
 ANALYSTS = ["analyst", "m.haddad", "s.costa", "r.novak", "l.okafor"]
 TEAM_BY_CLASS = {"Endpoint": "Endpoint Engineering", "Mobile": "Mobility Team", "Server": "Server Operations",
                  "Cloud": "Cloud Platform", "Network": "Network Operations", "IoT / OT": "IoT / OT Engineering"}
 #            P1    P2    P3    P4
-BACKLOG = {"P1": .05, "P2": .16, "P3": .36, "P4": .58}   # never remediated within the period
-SPEED = {"P1": .9, "P2": .85, "P3": 1.05, "P4": 1.3}    # median time-to-fix = SPEED x SLA days
-MANUAL_SHARE = {"P1": .75, "P2": .6, "P3": .35, "P4": .25}
+# Tuned so the demo looks like a programme that is working: about 80 % of fixes meet the SLA,
+# about 20 % of active findings are overdue and the backlog falls over the year.
+BACKLOG = {"P1": .001, "P2": .002, "P3": .004, "P4": .006}   # never remediated within the period
+SPEED = {"P1": .6, "P2": .62, "P3": .64, "P4": .66}           # median time-to-fix = SPEED x SLA days
+MANUAL_SHARE = {"P1": .85, "P2": .75, "P3": .65, "P4": .6}  # verified by a manual retest, else by the next rescan
 VERIFY_FAIL = 0.07
+TTF_SIGMA = .45                                          # spread of time-to-fix (log-normal)
 
 
 def _ts(dt: datetime) -> str:
@@ -80,7 +84,7 @@ def load_csvs(conn, data_dir) -> None:
     conn.execute("UPDATE vulnerabilities SET intel_updated = datetime('now') WHERE source = 'NVD'")
 
     conn.executemany("INSERT INTO scans (id, name, scan_type, source, imported_by, imported_at) VALUES (?, ?, ?, ?, ?, ?)",
-                     [(int(r["id"]), r["name"], r["scan_type"], "Greenbone/OpenVAS + endpoint agents", "scheduler",
+                     [(int(r["id"]), r["name"], r["scan_type"], SYNTHETIC_SOURCE, "generator",
                        r["imported_at"]) for r in _rows(os.path.join(data_dir, "scans.csv"))])
 
     asset_id = {r[0]: r[1] for r in conn.execute("SELECT asset_tag, id FROM assets")}
@@ -88,7 +92,7 @@ def load_csvs(conn, data_dir) -> None:
     batch = []
     for r in _rows(os.path.join(data_dir, "findings.csv")):
         port = int(r["port"] or 0)
-        source = "Endpoint agent" if port == 0 else "Greenbone/OpenVAS"
+        source = "Synthetic (host check)" if port == 0 else "Synthetic (network check)"
         batch.append((asset_id[r["asset_tag"]], vuln_id[r["vuln_ref"]], int(r["scan_id"]), port,
                       _none(r["protocol"]), _none(r["service"]), source, r["first_seen"], r["first_seen"]))
         if len(batch) >= 50000:
@@ -143,8 +147,8 @@ def simulate(conn, rng, now: datetime) -> dict:
                     status, assigned = "In Progress", team
                     hist.append((fid, "Open", "In Progress", rng.choice(ANALYSTS), None, _ts(t)))
         else:
-            ttf = rng.lognormvariate(0, .6) * SPEED[prio] * sla
-            t_start = d0 + timedelta(days=ttf * rng.uniform(.1, .35), hours=rng.randint(8, 17))
+            ttf = rng.lognormvariate(0, TTF_SIGMA) * SPEED[prio] * sla
+            t_start = d0 + timedelta(days=ttf * rng.uniform(.25, .6), hours=rng.randint(8, 17))
             t_fixed = d0 + timedelta(days=max(.5, ttf), hours=rng.randint(1, 8))
             cycles = 0
             while True:
@@ -160,7 +164,7 @@ def simulate(conn, rng, now: datetime) -> dict:
                 hist.append((fid, "In Progress", "Fixed", team, None, _ts(t_fixed)))
                 manual = rng.random() < MANUAL_SHARE[prio]
                 if manual:
-                    t_ver = t_fixed + timedelta(days=rng.uniform(1, 12))
+                    t_ver = t_fixed + timedelta(days=rng.uniform(1, 7))
                     scan_id, method, who = None, "Manual", rng.choice(ANALYSTS)
                     t_retest = t_fixed + (t_ver - t_fixed) / 4
                     if t_retest < now:
@@ -219,7 +223,7 @@ def simulate(conn, rng, now: datetime) -> dict:
                          WHERE id = ?""", (sid, sid, sid, sid))
     conn.execute("""UPDATE scans SET records_total = (SELECT COUNT(*) FROM findings f WHERE f.first_seen <= scans.imported_at
                          AND (f.closed_at IS NULL OR f.closed_at > scans.imported_at)),
-                         notes = 'Authenticated network scan + endpoint agents'""")
+                         notes = 'Generated scan from the synthetic dataset (not a real scanner run)'""")
     conn.execute("UPDATE assets SET last_scanned = (SELECT MAX(imported_at) FROM scans)")
     return {"history": len(hist), "reassessments": len(reas)}
 
@@ -255,7 +259,7 @@ def write_rescan_sample(conn, rng, path) -> int:
                 w.writerow([r["asset_tag"], r["hostname"], r["ip_address"], r["vuln_ref"], r["title"],
                             r["cve_id"] or "", r["cvss_score"], r["port"], r["protocol"] or "tcp",
                             r["service"] or "", (r["description"] or "")[:300], r["solution"] or "",
-                            "Greenbone/OpenVAS (rescan)"])
+                            "Synthetic rescan sample"])
     return n
 
 
