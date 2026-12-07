@@ -38,7 +38,7 @@
       {% for a in assets %}
         <tr data-href="{{ url_for('assets.detail', asset_id=a.id) }}">
           <td><div class="fw-semibold">{{ a.hostname }}</div><div class="small text-3"><span class="mono">{{ a.asset_tag }}</span> · {{ a.asset_type }}{% if a.gaps %} <span class="badge-x gap-badge" title="Evidence gaps"><i class="bi bi-question-circle"></i>{{ a.gaps }}</span>{% endif %}</div></td>
-          <td class="small"><div>{{ a.owner_role }}</div><div class="text-3">{{ a.owner_name or '—' }} · {{ a.privilege_level }}</div></td>
+          <td class="small"><div>{{ a.owner_role }}</div><div class="text-3">{{ a.owner_name or 'Not assigned' }} · {{ a.privilege_level }}</div></td>
           <td class="small"><div>{{ a.business_function }}</div><div class="text-3">{{ a.environment }}</div></td>
           <td>{{ ui.criticality(a.criticality) }}</td>
           <td>{{ ui.exposure(a.exposure) }}</td>

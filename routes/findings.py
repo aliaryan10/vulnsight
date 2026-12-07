@@ -177,6 +177,8 @@ def detail(finding_id):
     reassess = conn.execute("SELECT r.*, s.name AS scan_name FROM reassessments r LEFT JOIN scans s ON s.id = r.scan_id "
                             "WHERE r.finding_id = ? ORDER BY performed_at DESC", (finding_id,)).fetchall()
     scan = conn.execute("SELECT * FROM scans WHERE id = ?", (f["scan_id"],)).fetchone() if f["scan_id"] else None
+    service = conn.execute("SELECT * FROM services WHERE asset_id = ? AND port = ? AND protocol = ?",
+                           (f["asset_id"], f["port"], f["protocol"] or "tcp")).fetchone() if f["port"] else None
     same_vuln = conn.execute(
         """SELECT f.id, f.status, f.risk_score, f.priority, a.hostname, a.owner_role, a.exposure
              FROM findings f JOIN assets a ON a.id = f.asset_id
@@ -192,6 +194,7 @@ def detail(finding_id):
         ("controls", controls_text(a, f["port"]), None),
     ]
     return render_template("findings/detail.html", f=f, a=a, v=v, history=history, reassess=reassess, scan=scan,
+                           service=service,
                            same_vuln=same_vuln, explanation=explanation, budget=budget, components=COMPONENTS,
                            rule_text=RULE_TEXT, gaps=af.gaps + vf.gaps, model=model, vector=explain_vector(v["cvss_vector"]),
                            next_statuses=allowed_next(f["status"]), teams=ref.REMEDIATION_TEAMS)

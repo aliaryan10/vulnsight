@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS assets (
     risk_total         REAL    NOT NULL DEFAULT 0,
     max_risk           REAL    NOT NULL DEFAULT 0,
     last_scanned       TEXT,
+    last_discovered    TEXT,                 -- last Nmap discovery that saw the host
     created_at         TEXT    NOT NULL DEFAULT (datetime('now')),
     updated_at         TEXT    NOT NULL DEFAULT (datetime('now'))
 );

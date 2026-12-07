@@ -42,6 +42,16 @@ class Config:
                     "known_exploited_vulnerabilities.json")
     FEED_TIMEOUT = 20                             # Seconds before a feed request gives up
 
+    # ---- Nmap discovery -> exposure ------------------------------------------
+    # A host with open services on a public address is Internet-facing; inside a DMZ subnet
+    # it is DMZ; elsewhere on a private network it is Internal; with no open ports it is
+    # Isolated (core/importer.py: exposure_from_scan). Globally routable addresses are always
+    # public; PUBLIC_SUBNETS adds the documentation ranges that the synthetic dataset uses
+    # in place of real public IPs. Both lists match the dataset's address plan.
+    PUBLIC_SUBNETS = [s for s in os.environ.get(
+        "PUBLIC_SUBNETS", "203.0.113.0/24,198.51.100.0/24,192.0.2.0/24").split(",") if s]
+    DMZ_SUBNETS = [s for s in os.environ.get("DMZ_SUBNETS", "172.20.0.0/16").split(",") if s]
+
     # ---- Time zone -----------------------------------------------------------
     # Timestamps are stored in UTC and shown in this zone (IANA name). Bahrain is UTC+3
     # all year. UTC_OFFSET_FALLBACK is used only if the tz database is unavailable.

@@ -65,7 +65,9 @@ def upload():
     msg = (f"{stats['source']} import complete: {stats['total']} findings processed "
            f"({stats['new']} new, {stats['updated']} updated, {stats['vulns_new']} new vulnerabilities)")
     if stats["source"] == "Nmap":
-        msg = f"Nmap discovery imported: {stats['assets_new']} new assets, {stats['services']} services"
+        msg = (f"Nmap discovery imported: {stats['assets_total']} hosts ({stats['assets_new']} new), "
+               f"{stats['services']} open services, {stats['exposure_changed']} exposure changes, "
+               f"{stats['linked']} findings linked to a service; affected findings were rescored")
     elif not stats["total"] and stats.get("assets_total"):
         msg = (f"Asset inventory imported: {stats['assets_total']} assets processed "
                f"({stats['assets_new']} new); their findings were rescored")

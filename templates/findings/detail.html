@@ -108,13 +108,17 @@
       <div class="card-body-x"><dl class="kv">
         <dt>Host</dt><dd>{{ a.hostname }} <span class="mono text-3">{{ a.ip_address }}</span></dd>
         <dt>Type</dt><dd>{{ a.asset_type }} <span class="text-3">({{ a.device_class }})</span></dd>
-        <dt>Owner</dt><dd>{{ a.owner_name }}<div class="small text-3">{{ a.owner_role }}</div></dd>
+        <dt>Owner</dt><dd>{{ a.owner_name or 'Not assigned' }}<div class="small text-3">{{ a.owner_role }}</div></dd>
         <dt>Privilege</dt><dd>{{ a.privilege_level }}</dd>
         <dt>Function</dt><dd>{{ a.business_function }}</dd>
         <dt>Environment</dt><dd>{{ a.environment }}</dd>
         <dt>Criticality</dt><dd>{{ ui.criticality(a.criticality) }}</dd>
         <dt>Data</dt><dd>{{ a.data_sensitivity }}</dd>
         <dt>Exposure</dt><dd>{{ ui.exposure(a.exposure) }}</dd>
+        {% if f.port %}<dt>Port</dt><dd>{% if service %}<span class="mono">{{ service.port }}/{{ service.protocol }}</span> open: {{ service.service or 'unknown' }}
+          {% if service.product %}<span class="text-3">({{ service.product }} {{ service.version or '' }})</span>{% endif %}
+          <div class="small text-3">Seen {{ service.discovered_at|date }}{% if a.last_discovered and service.discovered_at == a.last_discovered %} by Nmap discovery{% endif %}</div>
+          {% else %}<span class="mono">{{ f.port }}/{{ f.protocol or 'tcp' }}</span> <span class="small text-3">not in the service inventory</span>{% endif %}</dd>{% endif %}
         <dt>Controls</dt><dd class="d-flex flex-wrap gap-1">{{ ui.control('EDR', a.ctl_edr) }}{{ ui.control('WAF', a.ctl_waf) }}{{ ui.control('Segmentation', a.ctl_segmentation) }}</dd>
       </dl></div></div>
 

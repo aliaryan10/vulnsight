@@ -8,7 +8,8 @@ Supported inputs (proposal: synthetic CSV/JSON, Greenbone/OpenVAS, Nmap):
   CSV  (findings)          a 'title' or 'vuln_ref' column   findings (+ assets, vulns)
   CSV  (assets)            a 'criticality' / 'owner_role'   asset inventory
   JSON                     {"assets": [...], "findings": [...]}
-  Nmap XML (-oX)           <nmaprun>                        assets + open services
+  Nmap XML (-oX)           <nmaprun>                        assets + open services; sets
+                                                            exposure and links ports to findings
   Greenbone/OpenVAS XML    <report> ... <result>            findings
 
 How a scanner row becomes a finding
@@ -23,6 +24,14 @@ Import modes
   * rescan            : REASSESSMENT. For every asset in the file:
                         - active finding no longer reported -> Verified Fixed (Closed)
                         - remediated finding still reported  -> Still Vulnerable (reopened)
+
+Nmap discovery feeds prioritisation
+  * exposure   - derived from the host's address and open ports (exposure_from_scan); Nmap
+                 evidence can raise an asset's exposure but never lowers one an analyst set
+  * services   - each open port is linked to the asset's findings on that port (service name
+                 filled in, "confirmed open by Nmap" shown on the finding), and the asset's
+                 findings are rescored
+  * dates      - last_scanned and last_discovered are set for every host in the file
 
 XML is parsed with defusedxml (protects against XXE / billion-laughs attacks).
 """
@@ -263,6 +272,49 @@ def parse_json(text: str) -> dict:
     return {"assets": data.get("assets", []), "findings": data.get("findings", []), "services": []}
 
 
+EXPOSURE_ORDER = ["Isolated", "Internal", "DMZ", "Internet-facing"]
+
+
+def exposure_from_scan(ip: str | None, open_ports: list, dmz_subnets=None, public_subnets=None) -> str:
+    """Network exposure implied by an Nmap observation.
+
+    public address (globally routable or in PUBLIC_SUBNETS) -> Internet-facing
+    address inside a configured DMZ subnet                  -> DMZ
+    private address with open services                      -> Internal
+    no open services                                        -> Isolated
+    """
+    import ipaddress
+    if not open_ports:
+        return "Isolated"
+    try:
+        addr = ipaddress.ip_address(ip or "")
+    except ValueError:
+        return "Internal"
+    def within(nets):
+        for net in nets or []:
+            try:
+                if addr in ipaddress.ip_network(net.strip(), strict=False):
+                    return True
+            except ValueError:
+                continue
+        return False
+
+    if addr.is_global or within(public_subnets):
+        return "Internet-facing"
+    if within(dmz_subnets):
+        return "DMZ"
+    return "Internal"
+
+
+def _subnets(name):
+    try:
+        from flask import current_app
+        return current_app.config.get(name, [])
+    except RuntimeError:
+        from config import Config
+        return getattr(Config, name)
+
+
 def parse_nmap_xml(text: str) -> dict:
     """Nmap discovery output (nmap -sV -O -oX scan.xml <targets>)."""
     root = SafeET.fromstring(text)
@@ -276,7 +328,7 @@ def parse_nmap_xml(text: str) -> dict:
         osmatch = host.find("os/osmatch")
         assets.append({"ip_address": ip, "hostname": hn.get("name") if hn is not None else ip,
                        "operating_system": osmatch.get("name") if osmatch is not None else None,
-                       "asset_type": "Virtual Machine", "environment": "Lab / Sandbox", "exposure": "Isolated",
+                       "asset_type": "Virtual Machine", "environment": "Lab / Sandbox",
                        "_update_context": False})
         for port in host.findall("ports/port"):
             state = port.find("state")
@@ -352,6 +404,34 @@ def detect_and_parse(filename: str, raw: bytes) -> tuple[str, dict]:
     raise ImportErrorInvalid("Unsupported file type. Use CSV, JSON or XML.")
 
 
+# ---- Nmap -> prioritisation -------------------------------------------------------------------
+def nmap_feed(conn, discovered: dict, when: str) -> dict:
+    """Apply an Nmap discovery to the inventory so it changes prioritisation.
+
+    discovered: {asset_id: [ip, created_by_this_import, [open ports]]}
+    """
+    changed, linked = 0, 0
+    dmz, public = _subnets("DMZ_SUBNETS"), _subnets("PUBLIC_SUBNETS")
+    for aid, (ip, created, ports) in discovered.items():
+        row = conn.execute("SELECT exposure FROM assets WHERE id = ?", (aid,)).fetchone()
+        new = exposure_from_scan(ip, ports, dmz, public)
+        current = row["exposure"] if row else "Internal"
+        # a new host takes the observed exposure; an existing one is only ever raised
+        if created or EXPOSURE_ORDER.index(new) > EXPOSURE_ORDER.index(current if current in EXPOSURE_ORDER else "Internal"):
+            if new != current:
+                conn.execute("UPDATE assets SET exposure = ?, updated_at = ? WHERE id = ?", (new, when, aid))
+                changed += 1
+        # link open services to the findings on the same port
+        cur = conn.execute(
+            """UPDATE findings SET service = COALESCE((SELECT s.service FROM services s WHERE s.asset_id = findings.asset_id
+                       AND s.port = findings.port AND s.protocol = COALESCE(findings.protocol, 'tcp')), service)
+                WHERE asset_id = ? AND port > 0 AND EXISTS (SELECT 1 FROM services s WHERE s.asset_id = findings.asset_id
+                       AND s.port = findings.port AND s.protocol = COALESCE(findings.protocol, 'tcp'))""", (aid,))
+        linked += cur.rowcount
+        conn.execute("UPDATE assets SET last_discovered = ? WHERE id = ?", (when, aid))
+    return {"exposure_changed": changed, "linked": linked}
+
+
 # ---- Orchestration ------------------------------------------------------------------------
 def run_import(conn, filename: str, raw: bytes, user: str, scan_type: str = "import",
                scan_name: str | None = None, when: str | None = None) -> dict:
@@ -366,15 +446,25 @@ def run_import(conn, filename: str, raw: bytes, user: str, scan_type: str = "imp
     scan_id = cur.lastrowid
     stats = {"scan_id": scan_id, "source": source, "assets_new": 0, "vulns_new": 0, "services": 0,
              "total": 0, "new": 0, "updated": 0, "closed": 0, "reopened": 0, "errors": [],
-             "assets_total": len(parsed["assets"])}
+             "assets_total": len(parsed["assets"]), "exposure_changed": 0, "linked": 0}
     touched_assets, new_vulns = set(), set()
     try:
+        created_ids = set()
         for a in parsed["assets"]:
             aid, created = upsert_asset(conn, a, update_context=a.get("_update_context", True))
             stats["assets_new"] += int(created)
             touched_assets.add(aid)
+            if created:
+                created_ids.add(aid)
+        discovered = {}                                   # asset id -> (ip, created, [open ports])
+        if source == "Nmap":
+            for a in parsed["assets"]:
+                aid, _ = upsert_asset(conn, a, update_context=False)
+                discovered.setdefault(aid, [a.get("ip_address"), aid in created_ids, []])
         for s in parsed["services"]:
             aid, _ = upsert_asset(conn, {"ip_address": s["ip_address"]}, update_context=False)
+            if aid in discovered:
+                discovered[aid][2].append(s["port"])
             conn.execute(
                 """INSERT INTO services (asset_id, port, protocol, service, product, version, discovered_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(asset_id, port, protocol) DO UPDATE SET
@@ -382,6 +472,10 @@ def run_import(conn, filename: str, raw: bytes, user: str, scan_type: str = "imp
                    discovered_at = excluded.discovered_at""",
                 (aid, s["port"], s["protocol"], s["service"], s["product"], s["version"], when))
             stats["services"] += 1
+
+        # Nmap evidence -> exposure, service links, discovery dates
+        if discovered:
+            stats.update(nmap_feed(conn, discovered, when))
 
         touched, scanned_assets, redetected = set(), set(), []
         for i, f in enumerate(parsed["findings"], start=1):
@@ -437,13 +531,16 @@ def run_import(conn, filename: str, raw: bytes, user: str, scan_type: str = "imp
             vids = [r[0] for r in conn.execute(f"SELECT DISTINCT vuln_id FROM findings WHERE asset_id IN ({marks})",
                                                tuple(all_assets))]
             risk_engine.refresh_stats(conn, asset_ids=list(all_assets), vuln_ids=vids)
-        conn.execute(f"UPDATE assets SET last_scanned = ? WHERE id IN ({','.join('?' * len(scanned_assets)) or 'NULL'})",
-                     (when, *scanned_assets))
+        seen = scanned_assets | set(discovered)
+        conn.execute(f"UPDATE assets SET last_scanned = ? WHERE id IN ({','.join('?' * len(seen)) or 'NULL'})",
+                     (when, *seen))
         conn.execute("UPDATE scans SET records_total = ?, records_new = ?, records_updated = ?, records_closed = ?, "
                      "records_reopened = ?, notes = ? WHERE id = ?",
                      (stats["total"], stats["new"], stats["updated"], stats["closed"], stats["reopened"],
                       f"{stats['assets_new']} new assets, {stats['vulns_new']} new vulnerabilities, "
-                      f"{stats['services']} services", scan_id))
+                      f"{stats['services']} services"
+                      + (f", {stats['exposure_changed']} exposure changes, {stats['linked']} findings linked"
+                         if discovered else ""), scan_id))
         bump_data_version(conn)
         conn.commit()
     except Exception:

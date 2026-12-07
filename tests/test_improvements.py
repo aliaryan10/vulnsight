@@ -6,6 +6,8 @@ Groups
   TimezoneTests       timestamps stored in UTC, shown in config.TIMEZONE (Asia/Bahrain)
   ScanLabelTests      generated scans are labelled "Synthetic dataset", real imports as lab scans
   DashboardTests      highest-risk assets ordering and toggle, natural overlap wording
+  NmapFeedTests       Nmap sets last scanned / discovered, exposure from services, links to findings
+  AssetPageTests      "Not assigned" owner, inactive controls, zero deduction explained
 """
 import os
 import re
@@ -189,6 +191,89 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(overlap_text(1, 15), "Only 1 of the 15 findings appears in both lists.")
         self.assertEqual(overlap_text(15, 15), "All 15 findings appear in both lists.")
         self.assertNotIn("Only 0 of", login(self.app).get("/reports/").text)
+
+
+NMAP = b"""<?xml version="1.0"?><nmaprun scanner="nmap">
+<host><status state="up"/><address addr="192.168.56.101" addrtype="ipv4"/>
+ <hostnames><hostname name="lab-web-01"/></hostnames><ports>
+ <port protocol="tcp" portid="443"><state state="open"/><service name="https" product="Apache httpd" version="2.4.49"/></port>
+ </ports></host>
+<host><status state="up"/><address addr="203.0.113.10" addrtype="ipv4"/>
+ <hostnames><hostname name="edge-01"/></hostnames><ports>
+ <port protocol="tcp" portid="22"><state state="open"/><service name="ssh"/></port></ports></host>
+<host><status state="up"/><address addr="172.20.4.5" addrtype="ipv4"/>
+ <hostnames><hostname name="dmz-01"/></hostnames><ports>
+ <port protocol="tcp" portid="80"><state state="open"/><service name="http"/></port></ports></host>
+<host><status state="up"/><address addr="10.9.9.9" addrtype="ipv4"/>
+ <hostnames><hostname name="quiet-01"/></hostnames><ports></ports></host>
+</nmaprun>"""
+
+
+class NmapFeedTests(unittest.TestCase):
+    def setUp(self):
+        self.conn = database.connect(":memory:")
+        database.init_schema(self.conn)
+        # an existing asset, analyst set to Isolated, with a finding on 443 and no service name
+        run_import(self.conn, "f.csv", b"hostname,ip_address,title,cvss_score,port\n"
+                   b"lab-web-01,192.168.56.101,Apache path traversal,7.5,443\n", "t", when="2026-01-01 08:00:00")
+        self.conn.execute("UPDATE assets SET exposure = 'Isolated' WHERE hostname = 'lab-web-01'")
+        from core import risk_engine
+        risk_engine.refresh_asset_factors(self.conn, [1])
+        risk_engine.score_findings(self.conn, refresh=False)
+        self.conn.commit()
+
+    def tearDown(self):
+        self.conn.close()
+
+    def asset(self, host):
+        return self.conn.execute("SELECT * FROM assets WHERE hostname = ?", (host,)).fetchone()
+
+    def test_exposure_rules(self):
+        from core.importer import exposure_from_scan
+        dmz, public = ["172.20.0.0/16"], ["203.0.113.0/24"]
+        self.assertEqual(exposure_from_scan("203.0.113.10", [22], dmz, public), "Internet-facing")
+        self.assertEqual(exposure_from_scan("172.20.4.5", [80], dmz, public), "DMZ")
+        self.assertEqual(exposure_from_scan("10.1.1.1", [445], dmz), "Internal")
+        self.assertEqual(exposure_from_scan("10.1.1.1", [], dmz), "Isolated")
+
+    def test_import_updates_assets_and_findings(self):
+        before = self.conn.execute("SELECT risk_score FROM findings").fetchone()[0]
+        stats = run_import(self.conn, "d.xml", NMAP, "t", when="2026-02-01 09:00:00")
+        web = self.asset("lab-web-01")
+        self.assertEqual(web["last_scanned"], "2026-02-01 09:00:00")      # discovery counts as a scan
+        self.assertEqual(web["last_discovered"], "2026-02-01 09:00:00")
+        self.assertEqual(web["exposure"], "Internal")                       # raised from Isolated
+        f = self.conn.execute("SELECT service, risk_score FROM findings").fetchone()
+        self.assertEqual(f["service"], "https")                             # port linked to the service
+        self.assertGreater(f["risk_score"], before)                         # and rescored
+        self.assertEqual(self.asset("edge-01")["exposure"], "Internet-facing")
+        self.assertEqual(self.asset("quiet-01")["exposure"], "Isolated")
+        self.assertEqual((stats["linked"], stats["exposure_changed"] >= 3), (1, True))
+
+    def test_exposure_never_lowered(self):
+        self.conn.execute("UPDATE assets SET exposure = 'Internet-facing' WHERE hostname = 'lab-web-01'")
+        run_import(self.conn, "d.xml", NMAP, "t")
+        self.assertEqual(self.asset("lab-web-01")["exposure"], "Internet-facing")
+
+
+class AssetPageTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app, cls.tmp = make_app()
+        conn = database.connect(cls.app.config["DATABASE"])
+        run_import(conn, "f.csv", b"hostname,title,cvss_score\nno-owner,T,5\n", "t")
+        conn.close()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_owner_controls_and_deduction(self):
+        html = login(self.app).get("/assets/1").text
+        self.assertIn("Not assigned", html)
+        self.assertIn("Shared / Service Account", html)
+        self.assertIn("ctl-inactive", html)
+        self.assertIn("No verified controls on this asset", html)
 
 
 if __name__ == "__main__":

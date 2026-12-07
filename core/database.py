@@ -49,7 +49,20 @@ def init_schema(conn: sqlite3.Connection) -> None:
     """Create all tables (safe to run more than once)."""
     with open(SCHEMA_FILE, encoding="utf-8") as fh:
         conn.executescript(fh.read())
+    _migrate(conn)
     conn.commit()
+
+
+# Columns added after the first release: (table, column, type). Added in place so an existing
+# database keeps its data.
+MIGRATIONS = [("assets", "last_discovered", "TEXT")]
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    for table, column, ctype in MIGRATIONS:
+        cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ctype}")
 
 
 # ---- Query helpers ------------------------------------------------------------

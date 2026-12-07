@@ -11,21 +11,22 @@
   <div class="col-6 col-xl-3">{{ ui.kpi('Active findings', (summary.active or 0)|num, 'bug', (summary.closed or 0)|num ~ ' verified closed') }}</div>
   <div class="col-6 col-xl-3">{{ ui.kpi('P1 / P2', (summary.p1 or 0) ~ ' / ' ~ (summary.p2 or 0), 'exclamation-octagon', (summary.kev or 0) ~ ' on known-exploited CVEs', 'critical') }}</div>
   <div class="col-6 col-xl-3">{{ ui.kpi('Total open risk', asset.risk_total|num, 'activity', 'Average for a ' ~ asset.asset_type ~ ': ' ~ (peers[0] or 0)|num, 'accent') }}</div>
-  <div class="col-6 col-xl-3">{{ ui.kpi('Highest finding risk', (asset.max_risk or 0)|num(1), 'graph-up', 'Last scanned ' ~ asset.last_scanned|date) }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Highest finding risk', (asset.max_risk or 0)|num(1), 'graph-up', 'Last scanned ' ~ asset.last_scanned|date ~ (' · Nmap ' ~ asset.last_discovered|date if asset.last_discovered else '')) }}</div>
 </div>
 
 <div class="row g-3">
   <div class="col-xl-4">
     <div class="card-x mb-3"><div class="card-head"><div><h2>Asset context</h2></div></div>
       <div class="card-body-x"><dl class="kv">
-        <dt>Owner</dt><dd>{{ asset.owner_name or '—' }}<div class="small text-3">{{ asset.owner_role }}</div></dd>
+        <dt>Owner</dt><dd>{% if asset.owner_name %}{{ asset.owner_name }}{% else %}<span class="text-2">Not assigned</span>{% endif %}<div class="small text-3">{{ asset.owner_role }}</div></dd>
         <dt>Privilege</dt><dd>{{ asset.privilege_level }}</dd>
         <dt>Business function</dt><dd>{{ asset.business_function }}</dd>
         <dt>Environment</dt><dd>{{ asset.environment }}</dd>
         <dt>Criticality</dt><dd>{{ ui.criticality(asset.criticality) }}</dd>
         <dt>Data sensitivity</dt><dd>{{ asset.data_sensitivity }}</dd>
         <dt>Exposure</dt><dd>{{ ui.exposure(asset.exposure) }}</dd>
-        <dt>Controls</dt><dd class="d-flex flex-wrap gap-1">{{ ui.control('EDR', asset.ctl_edr) }}{{ ui.control('WAF', asset.ctl_waf) }}{{ ui.control('Segmentation', asset.ctl_segmentation) }}</dd>
+        <dt>Controls</dt><dd><div class="d-flex flex-wrap gap-1">{{ ui.control('EDR', asset.ctl_edr) }}{{ ui.control('WAF', asset.ctl_waf) }}{{ ui.control('Segmentation', asset.ctl_segmentation) }}</div>
+          <div class="small text-3 mt-1">Solid with a tick: verified, lowers the score. Dashed: not present or not verified, no effect.</div></dd>
         <dt>IP / site</dt><dd><span class="mono">{{ asset.ip_address or '—' }}</span> · {{ asset.site or '—' }}</dd>
       </dl>
       {% if asset.description %}<p class="small text-2 mt-3 mb-0">{{ asset.description }}</p>{% endif %}</div></div>
@@ -35,11 +36,15 @@
         {% for label, val, note in [('Business impact', factors.business, 'max(criticality, data) × environment'), ('Exposure', factors.exposure, asset.exposure), ('Access & targeting', factors.access, 'max(privilege, owner role)')] %}
         <div class="hbar"><span class="lbl" title="{{ note }}">{{ label }}</span><div class="trk"><div class="fil" style="width: {{ 100 * val }}%"></div></div><span class="v">{{ '%.2f'|format(val) }}</span></div>
         {% endfor %}
+        {% if factors.ded_base or factors.ded_web %}
         <div class="small text-3 mt-2">Verified controls remove {{ factors.ded_base|round(1) }} points{% if factors.ded_web %} (+{{ factors.ded_web|round(1) }} on web ports){% endif %}.</div>
+        {% else %}
+        <div class="small mt-2 text-2">No verified controls on this asset, so nothing is deducted (0.0 points).</div>
+        {% endif %}
         {% for gtext in factors.gaps %}<div class="gap-note">Evidence gap: {{ gtext }}</div>{% endfor %}
       </div></div>
 
-    <div class="card-x"><div class="card-head"><h2>Open services</h2></div>
+    <div class="card-x"><div class="card-head"><h2>Open services</h2>{% if asset.last_discovered %}<span class="small text-3">Nmap discovery {{ asset.last_discovered|datetime }}</span>{% endif %}</div>
       {% if services %}<table class="table-x compact"><thead><tr><th>Port</th><th>Service</th><th>Product</th></tr></thead><tbody>
         {% for s in services %}<tr><td class="mono">{{ s.port }}/{{ s.protocol }}</td><td>{{ s.service or '—' }}</td><td class="small text-2">{{ s.product or '' }} {{ s.version or '' }}</td></tr>{% endfor %}
       </tbody></table>{% else %}{{ ui.empty('No services recorded.', 'ethernet') }}{% endif %}</div>
