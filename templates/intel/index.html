@@ -27,7 +27,7 @@
       <div class="card-body-x"><dl class="kv">
         <dt>Vulnerabilities</dt><dd>{{ cov.vulns.total|num }}</dd>
         <dt>Real CVEs</dt><dd>{{ cov.vulns.cves|num }}</dd>
-        <dt>Synthetic</dt><dd>{{ cov.vulns.synthetic|num }}</dd>
+        <dt>Non-CVE</dt><dd>{{ cov.vulns.non_cve|num }}</dd>
         <dt>With EPSS</dt><dd>{{ cov.vulns.epss|num }}</dd>
         <dt>In CISA KEV</dt><dd>{{ cov.vulns.kev|num }}</dd>
         <dt>Pending / not found</dt><dd>{{ ((cov.vulns.pending or 0) + (cov.vulns.not_found or 0))|num }}</dd>

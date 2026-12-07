@@ -56,17 +56,17 @@ WEIGHTS = [
      "air gaps are bridged by removable media and admin access."),
     ("X", "Exploitation", 18, ["KEV", "EPSS", "SSVC"],
      "Evidence of real attack is the strongest predictor that a finding matters: only a small share of published "
-     "CVEs is ever exploited (EPSS research). KEV = 1.0; EPSS tiers (≥50%, 10–50%, 1–10%, <1%) map to 0.83, 0.61, "
-     "0.33 and 0.17, the same values as exploit maturity (High, Functional, PoC, Unproven), so CVEs and synthetic "
+     "CVEs is ever exploited (EPSS studies). KEV = 1.0; EPSS tiers (≥50%, 10–50%, 1–10%, <1%) map to 0.83, 0.61, "
+     "0.33 and 0.17, the same values as exploit maturity (High, Functional, PoC, Unproven), so CVEs and non-CVE "
      "vulnerabilities share one scale."),
-    ("A", "Access & targeting", 10, ["Mentor feedback"],
-     "Mentor feedback: who uses the device matters. max(privilege, owner-role targeting) reflects that "
+    ("A", "Access & targeting", 10, ["Expert judgement"],
+     "Who uses the device matters. max(privilege, owner-role targeting) reflects that "
      "administrators and executives are targeted more (phishing, whaling). Smallest weight because it is the "
      "most subjective input."),
 ]
 
 WEIGHTS_SUMMARY = ("Together: technical severity 40, threat evidence 18 and context 42 (B + E + A). Threat and "
-                   "context (60) outweigh CVSS (40), which is the hypothesis the evaluation tests.")
+                   "context (60) outweigh CVSS (40), so business context decides the order within a severity band.")
 
 CONTROLS_NOTE = ("Verified controls deduct up to 8 points (EDR 3, segmentation 3 on internal assets, WAF 4 on web "
                  "ports of exposed assets). NIST SP 800-40r4 treats mitigation as the fallback when patching must "

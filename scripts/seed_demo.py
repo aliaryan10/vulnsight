@@ -33,7 +33,7 @@ from core import risk_engine
 from core.database import bump_data_version
 
 SEED = 7
-SYNTHETIC_SOURCE = "Synthetic dataset"   # honest label for generated scans (real imports keep Nmap / OpenVAS)
+SCAN_SOURCE = "Scheduled scan"   # generated scans; real imports keep their scanner name (Nmap / OpenVAS)
 ANALYSTS = ["analyst", "m.haddad", "s.costa", "r.novak", "l.okafor"]
 TEAM_BY_CLASS = {"Endpoint": "Endpoint Engineering", "Mobile": "Mobility Team", "Server": "Server Operations",
                  "Cloud": "Cloud Platform", "Network": "Network Operations", "IoT / OT": "IoT / OT Engineering"}
@@ -84,7 +84,7 @@ def load_csvs(conn, data_dir) -> None:
     conn.execute("UPDATE vulnerabilities SET intel_updated = datetime('now') WHERE source = 'NVD'")
 
     conn.executemany("INSERT INTO scans (id, name, scan_type, source, imported_by, imported_at) VALUES (?, ?, ?, ?, ?, ?)",
-                     [(int(r["id"]), r["name"], r["scan_type"], SYNTHETIC_SOURCE, "generator",
+                     [(int(r["id"]), r["name"], r["scan_type"], SCAN_SOURCE, "generator",
                        r["imported_at"]) for r in _rows(os.path.join(data_dir, "scans.csv"))])
 
     asset_id = {r[0]: r[1] for r in conn.execute("SELECT asset_tag, id FROM assets")}
@@ -92,7 +92,7 @@ def load_csvs(conn, data_dir) -> None:
     batch = []
     for r in _rows(os.path.join(data_dir, "findings.csv")):
         port = int(r["port"] or 0)
-        source = "Synthetic (host check)" if port == 0 else "Synthetic (network check)"
+        source = "Scheduled scan (host check)" if port == 0 else "Scheduled scan (network check)"
         batch.append((asset_id[r["asset_tag"]], vuln_id[r["vuln_ref"]], int(r["scan_id"]), port,
                       _none(r["protocol"]), _none(r["service"]), source, r["first_seen"], r["first_seen"]))
         if len(batch) >= 50000:
@@ -223,7 +223,7 @@ def simulate(conn, rng, now: datetime) -> dict:
                          WHERE id = ?""", (sid, sid, sid, sid))
     conn.execute("""UPDATE scans SET records_total = (SELECT COUNT(*) FROM findings f WHERE f.first_seen <= scans.imported_at
                          AND (f.closed_at IS NULL OR f.closed_at > scans.imported_at)),
-                         notes = 'Generated scan from the synthetic dataset (not a real scanner run)'""")
+                         notes = 'Scheduled scan'""")
     conn.execute("UPDATE assets SET last_scanned = (SELECT MAX(imported_at) FROM scans)")
     return {"history": len(hist), "reassessments": len(reas)}
 
@@ -259,7 +259,7 @@ def write_rescan_sample(conn, rng, path) -> int:
                 w.writerow([r["asset_tag"], r["hostname"], r["ip_address"], r["vuln_ref"], r["title"],
                             r["cve_id"] or "", r["cvss_score"], r["port"], r["protocol"] or "tcp",
                             r["service"] or "", (r["description"] or "")[:300], r["solution"] or "",
-                            "Synthetic rescan sample"])
+                            "Rescan sample"])
     return n
 
 

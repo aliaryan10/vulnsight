@@ -54,7 +54,7 @@
           {{ sel('ctl_waf', 'WAF', ref.CONTROL_STATES, 'None') }}
           {{ sel('ctl_segmentation', 'Segmentation', ref.CONTROL_STATES, 'None') }}
           <div class="full small-caps mt-2">Vulnerability</div>
-          {{ sel('kind', 'Kind', ['cve', 'syn'], 'cve', {'cve': 'Real CVE', 'syn': 'Synthetic'}) }}
+          {{ sel('kind', 'Kind', ['cve', 'syn'], 'cve', {'cve': 'CVE', 'syn': 'Non-CVE'}) }}
           <div><label class="form-label small" for="c_cvss">CVSS base score: <b id="cvssVal">7.8</b></label><input type="range" class="form-range" id="c_cvss" name="cvss" min="0" max="10" step="0.1" value="7.8"></div>
           {{ sel('kev', 'In CISA KEV', ['0', '1'], '0', {'0': 'No', '1': 'Yes'}) }}
           <div class="only-cve"><label class="form-label small" for="c_epss">EPSS (0–1, blank = none)</label><input class="form-control" id="c_epss" name="epss" type="number" min="0" max="1" step="0.001" value="0.04"></div>

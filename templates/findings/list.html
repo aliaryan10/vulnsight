@@ -39,7 +39,7 @@
     {{ ui.select('privilege', REF.PRIVILEGE_LEVELS|list, filters.get('privilege'), 'Any privilege') }}
     {{ ui.select('function', REF.BUSINESS_FUNCTIONS, filters.get('function'), 'Any business function') }}
     {{ ui.select('environment', REF.ENVIRONMENTS|list, filters.get('environment'), 'Any environment') }}
-    {{ ui.select('source', ['NVD', 'Synthetic', 'Scanner'], filters.get('source'), 'Any source', {'NVD': 'Real CVE (NVD)', 'Synthetic': 'Synthetic', 'Scanner': 'Scanner check'}) }}
+    {{ ui.select('source', ['NVD', 'Non-CVE', 'Scanner'], filters.get('source'), 'Any source', {'NVD': 'CVE (NVD)', 'Non-CVE': 'Non-CVE', 'Scanner': 'Scanner check'}) }}
     <button class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Apply</button>
     {% if filters|length %}<a class="btn btn-ghost btn-sm" href="{{ url_for('findings.index') }}">Reset</a>{% endif %}
   </form>

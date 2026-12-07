@@ -63,6 +63,36 @@ def _migrate(conn: sqlite3.Connection) -> None:
         cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
         if column not in cols:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ctype}")
+    _rename_synthetic_source(conn)
+
+
+def _rename_synthetic_source(conn: sqlite3.Connection) -> None:
+    """Before version 2.1, vulnerabilities without a CVE had source 'Synthetic'. The value is now
+    'Non-CVE'. The CHECK constraint lives in the table definition, so the table is rebuilt once."""
+    ddl = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'vulnerabilities'").fetchone()[0]
+    if "'Synthetic'" not in ddl:
+        return
+    with open(SCHEMA_FILE, encoding="utf-8") as fh:
+        schema = fh.read()
+    start = schema.index("CREATE TABLE IF NOT EXISTS vulnerabilities")
+    create = schema[start:schema.index(");", start) + 2]
+    create = create.replace("IF NOT EXISTS vulnerabilities", "vulnerabilities_new")
+    old_cols = [r[1] for r in conn.execute("PRAGMA table_info(vulnerabilities)")]
+    conn.commit()
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        conn.execute(create)
+        new_cols = [r[1] for r in conn.execute("PRAGMA table_info(vulnerabilities_new)")]
+        cols = [c for c in old_cols if c in new_cols]
+        select = ", ".join("CASE source WHEN 'Synthetic' THEN 'Non-CVE' ELSE source END" if c == "source" else c
+                           for c in cols)
+        conn.execute(f"INSERT INTO vulnerabilities_new ({', '.join(cols)}) SELECT {select} FROM vulnerabilities")
+        conn.execute("DROP TABLE vulnerabilities")
+        conn.execute("ALTER TABLE vulnerabilities_new RENAME TO vulnerabilities")
+        conn.executescript(schema)          # recreates the indexes dropped with the old table
+        conn.commit()
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
 
 
 # ---- Query helpers ------------------------------------------------------------

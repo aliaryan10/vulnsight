@@ -17,7 +17,7 @@
       <label class="form-label small mt-2" for="operating_system">Operating system</label><input class="form-control mb-2" id="operating_system" name="operating_system" value="{{ asset.get('operating_system') or '' }}">
       <label class="form-label small" for="site">Site</label><input class="form-control" id="site" name="site" value="{{ asset.get('site') or '' }}">
     </div></div>
-    <div class="col-lg-4"><div class="form-section"><h3><i class="bi bi-person-badge"></i>Owner &amp; access <span class="small text-3 fw-normal">(mentor feedback)</span></h3>
+    <div class="col-lg-4"><div class="form-section"><h3><i class="bi bi-person-badge"></i>Owner &amp; access</h3>
       <label class="form-label small" for="owner_name">Owner / user</label><input class="form-control mb-2" id="owner_name" name="owner_name" value="{{ asset.get('owner_name') or '' }}">
       <label class="form-label small" for="owner_role">Owner role</label>{{ opt('owner_role', ref.OWNER_ROLES|list) }}
       <div class="form-text mb-2">A CEO's laptop is a more attractive target than an intern's.</div>

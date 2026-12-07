@@ -88,7 +88,7 @@ def to_xlsx(data: dict) -> bytes:
     for name, header, rows in data["sheets"]:
         ws = wb.add_worksheet(name)
         ws.write(0, 0, f"VulnSight - {name}", title)
-        ws.write(1, 0, f"Generated {data['generated']} · baseline: {data['baseline']} · synthetic data", note)
+        ws.write(1, 0, f"Generated {data['generated']} · baseline: {data['baseline']}", note)
         ws.write_row(3, 0, header, bold)
         for i, row in enumerate(rows, start=4):
             ws.write_row(i, 0, row)

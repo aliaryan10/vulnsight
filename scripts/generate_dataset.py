@@ -620,7 +620,7 @@ def gen_vulnerabilities(rng, today) -> list[dict]:
         if port[0] == 0 and vector.split("/")[1] == "AV:N":       # local products are not network-reachable
             vector = vector.replace("AV:N", "AV:L")
         desc = (f"{name} versions before {fixed} are affected by a {cat.lower()} vulnerability in the {comp}. "
-                f"{impact} This is a synthetic vulnerability created for research; the product is fictional.")
+                f"{impact}")
         sol = f"Upgrade {name} to version {fixed} or later. {SOLUTION_TEXT.get(cat, '')}".strip()
         synthetic.append(make_synth(rng, today, title, family, tag, port, vector, cwe, cat, desc, sol,
                                     product=name, fixed=fixed, weight=rng.lognormvariate(0, 1.1)))
@@ -629,7 +629,7 @@ def gen_vulnerabilities(rng, today) -> list[dict]:
     allv = vulns + synthetic
     rng.shuffle(allv)
     syn_n = 0
-    for v in sorted((v for v in allv if v["source"] == "Synthetic"), key=lambda v: v["published"]):
+    for v in sorted((v for v in allv if v["source"] == "Non-CVE"), key=lambda v: v["published"]):
         syn_n += 1
         v["vuln_ref"] = f"SYN-{v['published'][:4]}-{syn_n:05d}"
     return allv
@@ -642,8 +642,8 @@ def make_synth(rng, today, title, family, tag, port, vector, cwe, category, desc
     if score >= 9 and maturity == "Unproven" and rng.random() < .3:
         maturity = "Functional"
     published = (today - timedelta(days=int(rng.triangular(20, 1100, 120)))).strftime("%Y-%m-%d")
-    return {"vuln_ref": None, "source": "Synthetic", "cve_id": None, "title": title, "description": desc,
-            "solution": solution, "category": category, "technology": family, "vendor": "Fictional",
+    return {"vuln_ref": None, "source": "Non-CVE", "cve_id": None, "title": title, "description": desc,
+            "solution": solution, "category": category, "technology": family, "vendor": product.split()[0] if product else None,
             "product": product, "fixed_version": fixed, "cwe": cwe, "cvss_score": score, "cvss_vector": vector,
             "severity": severity(score), "default_port": port[0], "protocol": port[1], "service": port[2],
             "published": published, "epss": None, "epss_percentile": None, "epss_date": None, "in_kev": 0,

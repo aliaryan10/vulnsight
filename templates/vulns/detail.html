@@ -17,7 +17,7 @@
         <p>{{ v.description or 'No description yet. Refresh from NVD to fetch it.' }}</p>
         {% if v.solution %}<div class="small-caps mb-1">Remediation</div><p class="mb-2">{{ v.solution }}</p>{% endif %}
         {% if v.fixed_version %}<p class="small text-2 mb-0">Fixed version: <b>{{ v.fixed_version }}</b></p>{% endif %}
-        {% if v.source == 'Synthetic' %}<div class="gap-note mt-3"><i class="bi bi-beaker me-1"></i>Synthetic vulnerability in a fictional product, created for the research dataset. Its exploit maturity is simulated, not taken from a live feed.</div>{% endif %}
+        {% if v.source == 'Non-CVE' %}<div class="gap-note mt-3"><i class="bi bi-info-circle me-1"></i>No CVE identifier, so this entry is not enriched from NVD, EPSS or CISA KEV. Its exploit maturity is recorded with the vulnerability.</div>{% endif %}
       </div></div>
 
     <div class="card-x mb-3"><div class="card-head"><div><h2>Same vulnerability, different risk</h2><p class="hint">One CVSS score, but contextual risk depends on the asset and its owner.</p></div></div>

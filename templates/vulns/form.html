@@ -2,14 +2,14 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Add vulnerability{% endblock %}
 {% block content %}
-{{ ui.page_head('Add a vulnerability', 'Look up a real CVE in the National Vulnerability Database, or describe a custom/synthetic vulnerability with a CVSS v3.1 vector.', [('Vulnerabilities', url_for('vulns.index'))]) }}
+{{ ui.page_head('Add a vulnerability', 'Look up a CVE in the National Vulnerability Database, or describe a vulnerability without a CVE using a CVSS v3.1 vector.', [('Vulnerabilities', url_for('vulns.index'))]) }}
 {% set kind = form.kind or 'cve' %}
 {% macro err(k) %}{% if errors[k] %}<div class="small mt-1" style="color:var(--critical-text)">{{ errors[k] }}</div>{% endif %}{% endmacro %}
 <form method="post" id="vulnForm" data-lookup="{{ url_for('vulns.lookup') }}" class="card-x card-body-x">
   {{ ui.csrf() }}
   <div class="btn-group mb-3" role="group" aria-label="Vulnerability kind">
     <input type="radio" class="btn-check" name="kind" id="kindCve" value="cve" {{ 'checked' if kind == 'cve' }}><label class="btn btn-outline-primary btn-sm" for="kindCve"><i class="bi bi-database-check me-1"></i>Real CVE (from NVD)</label>
-    <input type="radio" class="btn-check" name="kind" id="kindSyn" value="syn" {{ 'checked' if kind != 'cve' }}><label class="btn btn-outline-primary btn-sm" for="kindSyn"><i class="bi bi-beaker me-1"></i>Custom / synthetic</label>
+    <input type="radio" class="btn-check" name="kind" id="kindSyn" value="syn" {{ 'checked' if kind != 'cve' }}><label class="btn btn-outline-primary btn-sm" for="kindSyn"><i class="bi bi-journal-text me-1"></i>Non-CVE</label>
   </div>
 
   <div class="kind-cve">

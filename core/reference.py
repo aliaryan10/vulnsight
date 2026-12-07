@@ -117,7 +117,7 @@ EXPOSED = ("Internet-facing", "DMZ")
 
 # ---- Exploitation evidence ----------------------------------------------------
 # Real CVEs: CISA KEV (exploited in the wild) beats EPSS (probability of
-# exploitation in the next 30 days). Synthetic vulnerabilities carry a
+# exploitation in the next 30 days). Non-CVE vulnerabilities carry a
 # simulated exploit-maturity level instead.
 EPSS_TIERS = [(0.50, 0.83, "EPSS >= 50%"), (0.10, 0.61, "EPSS 10-50%"),
               (0.01, 0.33, "EPSS 1-10%"), (0.00, 0.17, "EPSS < 1%")]
@@ -144,7 +144,7 @@ WEB_PORTS = (80, 443, 8080, 8443, 9443)
 
 # ---- Vulnerability catalogue ----------------------------------------------------
 SEVERITIES = ["Critical", "High", "Medium", "Low", "Info"]
-VULN_SOURCES = ["NVD", "Synthetic"]
+VULN_SOURCES = ["NVD", "Non-CVE"]   # Non-CVE: no CVE identifier (generated catalogue entries)
 TECHNOLOGY_FAMILIES = [
     "Windows", "macOS", "Mobile", "Linux", "Database", "Web Infrastructure",
     "Network and Security", "Libraries and File Services", "Email", "Virtualization",

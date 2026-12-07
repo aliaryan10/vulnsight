@@ -57,7 +57,7 @@ def main(out):
         ("All assets, people, products and findings are fictional. Real CVEs use public NVD, FIRST EPSS and CISA KEV data.", None),
         ("", None),
         (f"Assets: {counts['Assets']:,}  -  devices with owner role, privilege, business function, environment, criticality, exposure, controls", None),
-        (f"Vulnerabilities: {counts['Vulnerabilities']:,}  -  real CVEs (source NVD) and synthetic vulnerabilities (source Synthetic)", None),
+        (f"Vulnerabilities: {counts['Vulnerabilities']:,}  -  CVEs (source NVD) and vulnerabilities without a CVE (source Non-CVE)", None),
         (f"Findings: {counts['Findings']:,}  -  one vulnerability on one asset/port, with contextual risk score (0-100), priority (P1-P4) and status", None),
         (f"Scans: {counts['Scans']:,}  -  baseline and scheduled scans, four weeks apart", None),
         ("", None),

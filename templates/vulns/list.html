@@ -2,14 +2,14 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Vulnerabilities{% endblock %}
 {% block content %}
-{% call ui.page_head('Vulnerability catalogue', '{:,}'.format(counts.total) ~ ' vulnerabilities: ' ~ '{:,}'.format(counts.nvd or 0) ~ ' real CVEs enriched from NVD, EPSS and CISA KEV, and ' ~ '{:,}'.format(counts.syn or 0) ~ ' synthetic vulnerabilities in fictional products.') %}
+{% call ui.page_head('Vulnerability catalogue', '{:,}'.format(counts.total) ~ ' vulnerabilities: ' ~ '{:,}'.format(counts.nvd or 0) ~ ' CVEs enriched from NVD, EPSS and CISA KEV, and ' ~ '{:,}'.format(counts.syn or 0) ~ ' non-CVE vulnerabilities (vendor advisories and configuration checks).') %}
   <a class="btn btn-ghost btn-sm" href="{{ url_for('vulns.export') }}?{{ request.query_string.decode() }}"><i class="bi bi-download me-1"></i>Export CSV</a>
   {% if can('analyst') %}<a class="btn btn-primary btn-sm" href="{{ url_for('vulns.create') }}"><i class="bi bi-plus-lg me-1"></i>Add vulnerability</a>{% endif %}
 {% endcall %}
 
 <div class="row g-3 mb-3">
   <div class="col-6 col-xl-3">{{ ui.kpi('Real CVEs (NVD)', (counts.nvd or 0)|num, 'database-check', 'Descriptions, CVSS vectors and CWE from NVD', 'accent', url_for('vulns.index', source='NVD')) }}</div>
-  <div class="col-6 col-xl-3">{{ ui.kpi('Synthetic', (counts.syn or 0)|num, 'beaker', 'Fictional products, simulated intelligence', '', url_for('vulns.index', source='Synthetic')) }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Non-CVE', (counts.syn or 0)|num, 'journal-text', 'No CVE identifier; exploit maturity recorded per entry', '', url_for('vulns.index', source='Non-CVE')) }}</div>
   <div class="col-6 col-xl-3">{{ ui.kpi('Known exploited', (counts.kev or 0)|num, 'fire', 'Listed in the CISA KEV catalogue', 'critical', url_for('vulns.index', kev=1)) }}</div>
   <div class="col-6 col-xl-3">{{ ui.kpi('Awaiting enrichment', (counts.pending or 0)|num, 'hourglass-split', 'New CVEs not yet fetched from NVD', 'warning', url_for('vulns.index', intel='Pending')) }}</div>
 </div>
@@ -19,7 +19,7 @@
     {% for k in ['sort', 'kev', 'active'] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}
     <input type="hidden" name="page" value="1">
     <input class="form-control grow" type="search" name="q" value="{{ filters.get('q', '') }}" placeholder="CVE- / SYN- / SCN- reference, CWE-79, title or product…">
-    {{ ui.select('source', ['NVD', 'Synthetic', 'Scanner'], filters.get('source'), 'Any source', {'NVD': 'Real CVE (NVD)', 'Synthetic': 'Synthetic', 'Scanner': 'Scanner check'}) }}
+    {{ ui.select('source', ['NVD', 'Non-CVE', 'Scanner'], filters.get('source'), 'Any source', {'NVD': 'CVE (NVD)', 'Non-CVE': 'Non-CVE', 'Scanner': 'Scanner check'}) }}
     {{ ui.select('severity', REF.SEVERITIES, filters.get('severity'), 'Any severity') }}
     {{ ui.select('technology', techs, filters.get('technology'), 'Any technology') }}
     {{ ui.select('maturity', maturities, filters.get('maturity'), 'Any exploit maturity') }}

@@ -80,7 +80,7 @@ def build_filters(args):
             params.append(args[key])
     if asset_conds:
         where.append(f"f.asset_id IN (SELECT id FROM assets WHERE {' AND '.join(asset_conds)})")
-    if args.get("source") in ("NVD", "Synthetic", "Scanner"):
+    if args.get("source") in ("NVD", "Non-CVE", "Scanner"):
         where.append("f.vuln_id IN (SELECT id FROM vulnerabilities WHERE source = ?)")
         params.append(args["source"])
     for key, col in (("asset", "f.asset_id"), ("vuln", "f.vuln_id")):

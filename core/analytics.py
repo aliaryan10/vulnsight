@@ -298,7 +298,7 @@ def reassessment_stats(conn) -> dict:
 
 # ---- Threat-intelligence coverage & evidence gaps ---------------------------------------------
 def _intel(conn) -> dict:
-    v = conn.execute("""SELECT COUNT(*) total, SUM(source = 'NVD') cves, SUM(source = 'Synthetic') synthetic,
+    v = conn.execute("""SELECT COUNT(*) total, SUM(source = 'NVD') cves, SUM(source = 'Non-CVE') non_cve,
                                SUM(source = 'Scanner') scanner, SUM(intel_status = 'Enriched') enriched,
                                SUM(intel_status = 'Pending') pending, SUM(intel_status = 'Not found') not_found,
                                SUM(epss IS NOT NULL) epss, SUM(in_kev) kev, SUM(exploit_maturity = 'Unknown') unknown

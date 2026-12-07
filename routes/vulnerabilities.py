@@ -66,7 +66,7 @@ def index():
                                        FROM vulnerabilities {where} ORDER BY {order}""",
                            f"SELECT COUNT(*) FROM vulnerabilities {where}", params, current_app.config["PAGE_SIZE"])
     techs = [r[0] for r in conn.execute("SELECT DISTINCT technology FROM vulnerabilities WHERE technology IS NOT NULL ORDER BY 1")]
-    counts = conn.execute("""SELECT COUNT(*) total, SUM(source = 'NVD') nvd, SUM(source = 'Synthetic') syn,
+    counts = conn.execute("""SELECT COUNT(*) total, SUM(source = 'NVD') nvd, SUM(source = 'Non-CVE') syn,
                                     SUM(source = 'Scanner') scn, SUM(in_kev) kev, SUM(intel_status = 'Pending') pending
                                FROM vulnerabilities""").fetchone()
     return render_template("vulns/list.html", vulns=rows, pager=pager, filters=request.args, techs=techs,
@@ -115,7 +115,7 @@ def refresh(vuln_id):
     conn = get_db()
     v = conn.execute("SELECT id, cve_id FROM vulnerabilities WHERE id = ?", (vuln_id,)).fetchone() or abort(404)
     if not v["cve_id"]:
-        flash("Only real CVEs can be enriched from NVD. Synthetic vulnerabilities use simulated intelligence.", "info")
+        flash("Only CVEs can be enriched from NVD. Non-CVE vulnerabilities keep the exploit maturity recorded with them.", "info")
         return redirect(url_for("vulns.detail", vuln_id=vuln_id))
     online = request.form.get("offline") != "1"
     stats = enrich_nvd(conn, current_app.config, [vuln_id], online=online)
@@ -192,7 +192,7 @@ def create():
                 score = 0
             if not errors:
                 year = now_iso()[:4]
-                n = (conn.execute("SELECT COUNT(*) FROM vulnerabilities WHERE source = 'Synthetic'").fetchone()[0] or 0) + 1
+                n = (conn.execute("SELECT COUNT(*) FROM vulnerabilities WHERE source = 'Non-CVE'").fetchone()[0] or 0) + 1
                 ref_id = f"SYN-{year}-{n:05d}"
                 while conn.execute("SELECT 1 FROM vulnerabilities WHERE vuln_ref = ?", (ref_id,)).fetchone():
                     n += 1
@@ -202,7 +202,7 @@ def create():
                     """INSERT INTO vulnerabilities (vuln_ref, source, title, description, solution, category, technology,
                               vendor, product, cwe, cvss_score, cvss_vector, severity, default_port, service, published,
                               exploit_maturity, intel_status)
-                       VALUES (?, 'Synthetic', ?, ?, ?, ?, ?, 'Fictional', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Not applicable')""",
+                       VALUES (?, 'Non-CVE', ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Not applicable')""",
                     (ref_id, form["title"], form["description"] or None, form["solution"] or None,
                      form["category"] or None, form["technology"] or None, form["product"] or None,
                      form["cwe"].upper() or None, score, vector, severity(score), int(form["default_port"] or 0),

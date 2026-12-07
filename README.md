@@ -14,7 +14,7 @@ improvement can be measured before and after.
 
 | # | Requirement | What the system does | Main code |
 |---|---|---|---|
-| FR1 | Data collection & integration | Import CSV (findings or assets), JSON, **Greenbone/OpenVAS XML** and **Nmap XML**; auto-detects the format; matches assets and vulnerabilities; every import is a recorded scan. Generated scans are labelled **Synthetic**, real imports **Lab scan**. **Nmap discovery** sets each host's last-scanned/last-discovered date, derives its exposure from its address and open ports, links open ports to the asset's findings and rescores them | `core/importer.py`, `routes/imports.py` |
+| FR1 | Data collection & integration | Import CSV (findings or assets), JSON, **Greenbone/OpenVAS XML** and **Nmap XML**; auto-detects the format; matches assets and vulnerabilities; every import is a recorded scan. Generated scans have source **Scheduled scan** (no badge); real imports show **Lab scan**. **Nmap discovery** sets each host's last-scanned/last-discovered date, derives its exposure from its address and open ports, links open ports to the asset's findings and rescores them | `core/importer.py`, `routes/imports.py` |
 | FR2 | Analysis & enrichment | **NVD API 2.0** (description, CVSS vector, CWE, vendor/product), **FIRST EPSS** (exploitation probability) and **CISA KEV**, each online with an offline fallback; CVSS v3.1 calculator | `core/enrichment.py`, `core/cvss.py`, `routes/intel.py` |
 | FR3 | Risk-based prioritisation | Six-component model plus guard-rails gives a score from 0 to 100, a priority from P1 to P4, an SLA due date, a full explanation and evidence gaps. Admins can tune it, and a live calculator shows the effect. A **Methodology & references** section justifies every weight and rule (CVSS v3.1, FIRST EPSS, CISA KEV, BOD 22-01, CISA SSVC, NIST SP 800-40 Rev. 4) | `core/risk_engine.py`, `core/methodology.py`, `routes/admin.py` |
 | FR4 | Asset & vulnerability management | 10,000 assets with owner and business context; a 5,000-entry **vulnerability catalogue** with an intelligence view and **Add Vulnerability** (NVD lookup or CVSS builder); findings list with exact-ID search, filters, sorting, bulk actions and CSV/JSON export | `routes/assets.py`, `routes/vulnerabilities.py`, `routes/findings.py` |
@@ -105,9 +105,9 @@ Each can also be set as an environment variable of the same name.
 | File | Rows | Content |
 |---|---|---|
 | `assets.csv` | 10,000 | 29 asset types in 6 device classes, 21 owner roles, privilege, 21 business functions, 7 environments, criticality, data sensitivity, exposure, EDR/WAF/segmentation state |
-| `vulnerabilities.csv` | 5,000 | **1,000 real CVEs** with NVD data, EPSS and CISA KEV (52 known exploited), plus **4,000 synthetic** vulnerabilities in 44 fictional products and 39 configuration checks |
+| `vulnerabilities.csv` | 5,000 | **1,000 real CVEs** with NVD data, EPSS and CISA KEV (52 known exploited), plus **4,000 synthetic** vulnerabilities (source **Non-CVE** in the app) in 44 fictional products and 39 configuration checks |
 | `findings.csv` | 500,000 | Findings matched to software that is plausible on each asset type. A CVE never appears before its publication date. Findings are spread over 13 scans, four weeks apart; most of the existing backlog is already present at the baseline scan |
-| `scans.csv` | 13 | The baseline scan, then monthly scans. They are generated, so the system labels their source **Synthetic dataset**; real imports keep their own source (Nmap, Greenbone/OpenVAS) and show a **Lab scan** badge |
+| `scans.csv` | 13 | The baseline scan, then monthly scans. They are generated; the UI shows their source as **Scheduled scan** (no real scanner is named). Real imports keep their own source (Nmap, Greenbone/OpenVAS) and show a **Lab scan** badge |
 
 `scripts/seed_demo.py` loads these files and **simulates one year of remediation** of a programme that is working:
 - time to fix is drawn around a share of each priority's SLA, so about **80% of fixes meet the SLA** (shown as SLA compliance, 75–85%)

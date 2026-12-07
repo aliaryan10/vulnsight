@@ -178,7 +178,7 @@ a.kpi:hover { text-decoration: none; border-color: var(--border-strong); box-sha
 .kev { background: var(--critical); color: #fff; }
 .tag { background: var(--surface-3); color: var(--text-2); font-weight: 500; }
 .src-nvd { background: var(--accent-soft); color: var(--accent-text); }
-.src-synthetic { background: var(--surface-3); color: var(--text-2); }
+.src-non-cve { background: var(--surface-3); color: var(--text-2); }
 .src-scanner { background: var(--good-soft); color: var(--good-text); }
 .gap-badge { background: var(--warning-soft); color: var(--warning-text); }
 .rule-badge { background: var(--critical-soft); color: var(--critical-text); }

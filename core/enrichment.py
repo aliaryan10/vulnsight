@@ -29,7 +29,7 @@ import urllib.request
 from . import risk_engine
 from .database import bump_data_version, now_iso
 
-USER_AGENT = "VulnSight-RBVM/2.0 (academic research project)"
+USER_AGENT = "VulnSight-RBVM/2.0"
 NET_ERRORS = (urllib.error.URLError, TimeoutError, ValueError, OSError)
 CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,}$")
 

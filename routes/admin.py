@@ -45,7 +45,7 @@ SCENARIOS = [
     ("Low-severity issue on public web", {"asset_type": "Web Server", "owner_role": "Shared / Service Account",
                                           "privilege_level": "Administrator", "criticality": 3, "data_sensitivity": "Public",
                                           "environment": "Production", "exposure": "Internet-facing", "ctl_waf": "Verified"},
-     {"source": "Synthetic", "cvss_score": 3.7, "cvss_vector": "x", "exploit_maturity": "Proof-of-Concept"}),
+     {"source": "Non-CVE", "cvss_score": 3.7, "cvss_vector": "x", "exploit_maturity": "Proof-of-Concept"}),
 ]
 
 
@@ -118,7 +118,7 @@ def risk_preview():
     asset["device_class"] = ref.ASSET_TYPES.get(asset["asset_type"], "Server")
     kind = a.get("kind", "cve")
     vuln = {"cvss_score": a.get("cvss", 0, type=float), "cvss_vector": "calculator",
-            "in_kev": a.get("kev") == "1", "source": "NVD" if kind == "cve" else "Synthetic",
+            "in_kev": a.get("kev") == "1", "source": "NVD" if kind == "cve" else "Non-CVE",
             "cve_id": "CVE" if kind == "cve" else None,
             "epss": a.get("epss", type=float) if a.get("epss") not in (None, "") else None,
             "exploit_maturity": a.get("maturity", "Unknown")}

@@ -96,7 +96,7 @@ class RiskEngineTests(unittest.TestCase):
         self.assertGreater(score(vuln={"epss": 0.6}).components["exploit"], score(vuln={"epss": 0.001}).components["exploit"])
 
     def test_unknown_exploit_data_is_a_gap(self):
-        r = score(vuln={"source": "Synthetic", "cve_id": None, "epss": None, "exploit_maturity": "Unknown"})
+        r = score(vuln={"source": "Non-CVE", "cve_id": None, "epss": None, "exploit_maturity": "Unknown"})
         self.assertTrue(any("xploit" in g for g in r.gaps))
 
     def test_budget_is_normalised(self):

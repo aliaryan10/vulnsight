@@ -4,7 +4,8 @@ tests/test_improvements.py - Tests for the second improvement round (run: python
 Groups
   SignInPageTests     two-panel sign-in: navy panel, monitoring notice, no demo accounts, request access
   TimezoneTests       timestamps stored in UTC, shown in config.TIMEZONE (Asia/Bahrain)
-  ScanLabelTests      generated scans are labelled "Synthetic dataset", real imports as lab scans
+  ScanLabelTests      generated scans are "Scheduled scan" (no badge), real imports are lab scans
+  UiWordingTests      no demo / research wording in the UI; source "Non-CVE"
   DashboardTests      highest-risk assets ordering and toggle, natural overlap wording
   NmapFeedTests       Nmap sets last scanned / discovered, exposure from services, links to findings
   AssetPageTests      "Not assigned" owner, inactive controls, zero deduction explained
@@ -15,6 +16,7 @@ Groups
 import io
 import os
 import re
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -140,10 +142,10 @@ class ScanLabelTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app, cls.tmp = make_app()
         conn = database.connect(cls.app.config["DATABASE"])
-        from scripts.seed_demo import SYNTHETIC_SOURCE
+        from scripts.seed_demo import SCAN_SOURCE
         conn.execute("INSERT INTO scans (name, scan_type, source, imported_by, imported_at) "
                      "VALUES ('Monthly scan Test', 'scheduled', ?, 'generator', '2026-01-01 08:00:00')",
-                     (SYNTHETIC_SOURCE,))
+                     (SCAN_SOURCE,))
         with open(os.path.join(DATA, "samples", "nmap_lab_discovery.xml"), "rb") as fh:
             run_import(conn, "nmap_lab_discovery.xml", fh.read(), "t")
         conn.commit()
@@ -153,18 +155,75 @@ class ScanLabelTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def test_seed_uses_honest_label(self):
+    def test_seed_label_names_no_real_scanner(self):
         import scripts.seed_demo as sd
         with open(sd.__file__, encoding="utf-8") as fh:
             src = fh.read()
-        self.assertEqual(sd.SYNTHETIC_SOURCE, "Synthetic dataset")
-        self.assertNotIn("endpoint agents", src)
+        self.assertEqual(sd.SCAN_SOURCE, "Scheduled scan")
+        for word in ("Synthetic", "Nessus", "Qualys", "endpoint agents"):
+            self.assertNotIn(word, src)
 
     def test_import_history_badges(self):
         html = login(self.app).get("/import/").text
-        self.assertIn("Synthetic dataset", html)
-        self.assertIn(">Synthetic</span>", html)
+        self.assertIn("Scheduled scan", html)
+        self.assertNotIn("Synthetic", html)
         self.assertIn(">Lab scan</span>", html)
+
+
+class UiWordingTests(unittest.TestCase):
+    """Templates and JS show no demo, research or synthetic wording; that lives in the docs only."""
+    FORBIDDEN = re.compile(r"synthetic|fictional|simulated|\bdemo\b|prototype|research|thesis|proposal|"
+                           r"objective|university|\bFR[1-7]\b", re.I)
+
+    def _visible_text(self, path):
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        text = re.sub(r"\{#.*?#\}", "", text, flags=re.S)          # Jinja comments
+        text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)          # JS block comments
+        text = re.sub(r"^\s*//.*$", "", text, flags=re.M)           # JS line comments
+        return text
+
+    def test_templates_and_js_have_no_forbidden_words(self):
+        root = os.path.dirname(DATA)
+        hits = []
+        for folder in ("templates", os.path.join("static", "js")):
+            for dirpath, _, files in os.walk(os.path.join(root, folder)):
+                for name in files:
+                    path = os.path.join(dirpath, name)
+                    for m in self.FORBIDDEN.finditer(self._visible_text(path)):
+                        hits.append(f"{os.path.relpath(path, root)}: {m.group(0)}")
+        self.assertEqual(hits, [])
+
+    def test_pages_say_non_cve(self):
+        app, tmp = make_app()
+        try:
+            client = login(app)
+            for url in ("/vulnerabilities/", "/findings/", "/vulnerabilities/new", "/risk-model", "/import/"):
+                r = client.get(url)
+                self.assertEqual(r.status_code, 200, url)
+                html = r.text
+                self.assertNotRegex(html, r"(?i)synthetic|fictional|simulated", url)
+            self.assertIn("Non-CVE", client.get("/vulnerabilities/").text)
+            self.assertIn("Non-CVE", client.get("/risk-model").text)
+        finally:
+            tmp.cleanup()
+
+    def test_old_source_value_is_migrated(self):
+        """A database created before the rename (source 'Synthetic') is rebuilt with 'Non-CVE'."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "old.db")
+            with open(database.SCHEMA_FILE, encoding="utf-8") as fh:
+                old_schema = fh.read().replace("'Non-CVE'", "'Synthetic'")
+            conn = sqlite3.connect(path)
+            conn.executescript(old_schema)
+            conn.execute("INSERT INTO vulnerabilities (vuln_ref, source, title, cvss_score) "
+                         "VALUES ('SYN-X', 'Synthetic', 't', 5)")
+            conn.commit()
+            database.init_schema(conn)
+            self.assertEqual(conn.execute("SELECT source FROM vulnerabilities").fetchone()[0], "Non-CVE")
+            conn.execute("INSERT INTO vulnerabilities (vuln_ref, source, title, cvss_score) VALUES ('SYN-Y', 'Non-CVE', 't', 5)")
+            self.assertIn("idx_vuln_kev", {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")})
+            conn.close()
 
 
 class DashboardTests(unittest.TestCase):
