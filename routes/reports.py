@@ -1,7 +1,7 @@
 """routes/reports.py - FR6 Reporting and FR7 evaluation (before/after, model comparison)."""
-from flask import Blueprint, abort, render_template, request
+from flask import Blueprint, Response, abort, render_template, request
 
-from core import analytics, comparison
+from core import analytics, comparison, metrics_export
 from core.database import get_db
 from core.risk_engine import COMPONENTS, load_model
 from core.security import audit, login_required
@@ -67,3 +67,19 @@ def compare_csv():
     audit("EXPORT", f"scan comparison {asset['asset_tag']} scans {a} vs {b}")
     return csv_response(f"scan-comparison-{asset['asset_tag']}.csv", comparison.CSV_HEADER,
                         comparison.csv_rows(result))
+
+
+@bp.route("/metrics.<fmt>")
+@login_required
+def metrics(fmt):
+    """Evaluation metrics as CSV or Excel (escalation, risk reduction, MTTR, SLA, fix success, before/after)."""
+    if fmt not in ("csv", "xlsx"):
+        abort(404)
+    data = metrics_export.collect(get_db())
+    audit("EXPORT", f"evaluation metrics as {fmt}")
+    if fmt == "csv":
+        return Response(metrics_export.to_csv(data), mimetype="text/csv",
+                        headers={"Content-Disposition": "attachment; filename=vulnsight-evaluation-metrics.csv"})
+    return Response(metrics_export.to_xlsx(data),
+                    mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": "attachment; filename=vulnsight-evaluation-metrics.xlsx"})

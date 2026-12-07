@@ -10,7 +10,9 @@ Groups
   AssetPageTests      "Not assigned" owner, inactive controls, zero deduction explained
   MethodologyTests    Risk Model page and thesis guide cite the sources and justify every weight
   ScanComparisonTests baseline vs rescan for one asset: fixed / still open / new, risk, CSV
+  MetricsExportTests  evaluation metrics as CSV and XLSX from the Reports page
 """
+import io
 import os
 import re
 import sys
@@ -340,6 +342,39 @@ class ScanComparisonTests(unittest.TestCase):
         self.assertTrue(csv_text.startswith("group,finding_id"))
         self.assertEqual(csv_text.count("Fixed (gone)"), 2)
         self.assertEqual(c.get("/reports/compare.csv?asset=nope").status_code, 404)
+
+
+class MetricsExportTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app, cls.tmp = make_app()
+        conn = database.connect(cls.app.config["DATABASE"])
+        run_import(conn, "base.csv", b"hostname,title,cve_id,cvss_score\nh1,A,CVE-A,9.8\nh1,B,CVE-B,4.0\n", "t",
+                   scan_type="baseline", when="2026-01-01 08:00:00")
+        run_import(conn, "re.csv", b"hostname,title,cve_id,cvss_score\nh1,B,CVE-B,4.0\n", "t",
+                   scan_type="rescan", when="2026-02-01 08:00:00")
+        conn.close()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_csv(self):
+        c = login(self.app)
+        r = c.get("/reports/metrics.csv")
+        self.assertEqual(r.status_code, 200)
+        for label in ("Escalated vs CVSS band", "De-escalated vs CVSS band", "Risk reduction",
+                      "Mean time to remediate (MTTR)", "SLA compliance", "Fix success rate", "Before-after"):
+            self.assertIn(label, r.text)
+        self.assertIn("Metrics Excel", c.get("/reports/").text)
+
+    def test_xlsx(self):
+        import zipfile
+        r = login(self.app).get("/reports/metrics.xlsx")
+        self.assertEqual(r.status_code, 200)
+        names = zipfile.ZipFile(io.BytesIO(r.data)).namelist()
+        self.assertEqual(sum(n.startswith("xl/worksheets/sheet") for n in names), 5)
+        self.assertEqual(login(self.app).get("/reports/metrics.pdf").status_code, 404)
 
 
 if __name__ == "__main__":

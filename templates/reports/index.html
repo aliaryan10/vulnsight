@@ -3,6 +3,10 @@
 {% block title %}Reports & Evaluation{% endblock %}
 {% block content %}
 {% call ui.page_head('Reports and evaluation', 'Contextual risk compared with CVSS-only prioritisation, and remediation results.') %}
+  <div class="btn-group btn-group-sm" role="group" aria-label="Export evaluation metrics">
+    <a class="btn btn-ghost" href="{{ url_for('reports.metrics', fmt='csv') }}">Metrics CSV</a>
+    <a class="btn btn-ghost" href="{{ url_for('reports.metrics', fmt='xlsx') }}">Metrics Excel</a></div>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('reports.compare') }}">Scan comparison</a>
   <a class="btn btn-ghost btn-sm" href="{{ url_for('findings.export', fmt='csv', status='all') }}">All findings (CSV)</a>
   <a class="btn btn-primary btn-sm" href="{{ url_for('reports.executive') }}">Executive summary</a>
 {% endcall %}
