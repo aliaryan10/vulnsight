@@ -271,7 +271,7 @@ The seeding script simulates a year of remediation of a programme that is workin
 
 **Time zone.** Timestamps are stored in UTC and shown in `config.TIMEZONE` (Asia/Bahrain, UTC+3). Calendar dates such as SLA due dates are not shifted.
 
-**Nmap discovery and prioritisation.** An Nmap import sets each host's *last scanned* and *last discovered* dates. It derives exposure from the address and open ports: a public address is Internet-facing, an address in `DMZ_SUBNETS` is DMZ, any other private address is Internal, and a host with no open ports is Isolated. Nmap can raise an asset's exposure but never lowers one an analyst set. Each open port is then linked to the asset's findings on that port, and the findings are rescored (`core/importer.py: exposure_from_scan, nmap_feed`).
+**Nmap discovery and prioritisation.** An Nmap import sets each host's *last scanned* and *last discovered* dates. It derives exposure from the address and open ports: a host in `LAB_SUBNETS` (default `192.168.56.0/24`, the lab network) is always Isolated with environment Lab / Sandbox and is never raised to Internal, whatever ports are open; otherwise a public address is Internet-facing, an address in `DMZ_SUBNETS` is DMZ, any other private address is Internal, and a host with no open ports is Isolated. Nmap can raise an asset's exposure but never lowers one an analyst set. Each open port is then linked to the asset's findings on that port, and the findings are rescored (`core/importer.py: exposure_from_scan, nmap_feed`).
 
 ## 6. Security of the application
 
@@ -306,7 +306,7 @@ Run with `python -m unittest -v`. All **63 tests** pass (38 in `tests/test_syste
 | ScanLabelTests (2) | generated scans labelled *Scheduled scan* (no badge), lab imports *Lab scan* | FR1 |
 | UiWordingTests (3) | no synthetic / demo / research / thesis wording in templates or JS; source shown as *Non-CVE*; old databases migrated | NFR |
 | DashboardTests (3) | highest-risk assets by P1 then max risk, total-risk toggle, "None of the 15" wording | FR6 |
-| NmapFeedTests (3) | exposure rules, last scanned/discovered, service linked to finding, rescored, exposure never lowered | FR1, FR3 |
+| NmapFeedTests (4) | exposure rules, last scanned/discovered, service linked to finding, lab subnet hosts stay Isolated / Lab / Sandbox, exposure never lowered | FR1, FR3 |
 | AssetPageTests (1) | "Not assigned" owner, inactive controls, zero deduction explained | FR4 |
 | MethodologyTests (2) | weights match the engine; page and guide cite all six sources | FR3 |
 | ScanComparisonTests (2) | fixed / still open / new, risk before and after, CSV | FR7 |

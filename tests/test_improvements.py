@@ -7,7 +7,8 @@ Groups
   ScanLabelTests      generated scans are "Scheduled scan" (no badge), real imports are lab scans
   UiWordingTests      no demo / research wording in the UI; source "Non-CVE"
   DashboardTests      highest-risk assets ordering and toggle, natural overlap wording
-  NmapFeedTests       Nmap sets last scanned / discovered, exposure from services, links to findings
+  NmapFeedTests       Nmap sets last scanned / discovered, exposure from services, links to findings,
+                      lab subnet hosts stay Isolated / Lab / Sandbox
   AssetPageTests      "Not assigned" owner, inactive controls, zero deduction explained
   MethodologyTests    Risk Model page and thesis guide cite the sources and justify every weight
   ScanComparisonTests baseline vs rescan for one asset: fixed / still open / new, risk, CSV
@@ -306,30 +307,50 @@ class NmapFeedTests(unittest.TestCase):
 
     def test_exposure_rules(self):
         from core.importer import exposure_from_scan
-        dmz, public = ["172.20.0.0/16"], ["203.0.113.0/24"]
+        dmz, public, lab = ["172.20.0.0/16"], ["203.0.113.0/24"], ["192.168.56.0/24"]
         self.assertEqual(exposure_from_scan("203.0.113.10", [22], dmz, public), "Internet-facing")
         self.assertEqual(exposure_from_scan("172.20.4.5", [80], dmz, public), "DMZ")
         self.assertEqual(exposure_from_scan("10.1.1.1", [445], dmz), "Internal")
         self.assertEqual(exposure_from_scan("10.1.1.1", [], dmz), "Isolated")
+        self.assertEqual(exposure_from_scan("192.168.56.101", [443, 445], dmz, public, lab), "Isolated")
+        self.assertEqual(exposure_from_scan("192.168.57.1", [445], dmz, public, lab), "Internal")
 
     def test_import_updates_assets_and_findings(self):
-        before = self.conn.execute("SELECT risk_score FROM findings").fetchone()[0]
         stats = run_import(self.conn, "d.xml", NMAP, "t", when="2026-02-01 09:00:00")
         web = self.asset("lab-web-01")
         self.assertEqual(web["last_scanned"], "2026-02-01 09:00:00")      # discovery counts as a scan
         self.assertEqual(web["last_discovered"], "2026-02-01 09:00:00")
-        self.assertEqual(web["exposure"], "Internal")                       # raised from Isolated
-        f = self.conn.execute("SELECT service, risk_score FROM findings").fetchone()
+        f = self.conn.execute("SELECT service FROM findings").fetchone()
         self.assertEqual(f["service"], "https")                             # port linked to the service
-        self.assertGreater(f["risk_score"], before)                         # and rescored
         self.assertEqual(self.asset("edge-01")["exposure"], "Internet-facing")
+        self.assertEqual(self.asset("dmz-01")["exposure"], "DMZ")
         self.assertEqual(self.asset("quiet-01")["exposure"], "Isolated")
-        self.assertEqual((stats["linked"], stats["exposure_changed"] >= 3), (1, True))
+        self.assertEqual(stats["linked"], 1)
+
+    def test_lab_hosts_stay_isolated(self):
+        """A host in LAB_SUBNETS (192.168.56.0/24) is Isolated + Lab / Sandbox and is never raised to Internal."""
+        from config import Config
+        self.assertEqual(Config.LAB_SUBNETS, ["192.168.56.0/24"])
+        self.conn.execute("UPDATE assets SET environment = 'Production' WHERE hostname = 'lab-web-01'")
+        run_import(self.conn, "d.xml", NMAP, "t")                         # port 443 open on the lab host
+        web = self.asset("lab-web-01")
+        self.assertEqual((web["exposure"], web["environment"]), ("Isolated", "Lab / Sandbox"))
+        # an analyst raised it by mistake: the next discovery puts it back
+        self.conn.execute("UPDATE assets SET exposure = 'Internal' WHERE hostname = 'lab-web-01'")
+        run_import(self.conn, "d.xml", NMAP, "t")
+        self.assertEqual(self.asset("lab-web-01")["exposure"], "Isolated")
+        # the shipped lab sample: every live host is in the lab subnet
+        with open(os.path.join(DATA, "samples", "nmap_lab_discovery.xml"), "rb") as fh:
+            run_import(self.conn, "nmap_lab_discovery.xml", fh.read(), "t")
+        rows = self.conn.execute("SELECT DISTINCT exposure, environment FROM assets "
+                                 "WHERE ip_address LIKE '192.168.56.%'").fetchall()
+        self.assertEqual([tuple(r) for r in rows], [("Isolated", "Lab / Sandbox")])
 
     def test_exposure_never_lowered(self):
-        self.conn.execute("UPDATE assets SET exposure = 'Internet-facing' WHERE hostname = 'lab-web-01'")
         run_import(self.conn, "d.xml", NMAP, "t")
-        self.assertEqual(self.asset("lab-web-01")["exposure"], "Internet-facing")
+        self.conn.execute("UPDATE assets SET exposure = 'Internet-facing' WHERE hostname = 'dmz-01'")
+        run_import(self.conn, "d.xml", NMAP, "t")
+        self.assertEqual(self.asset("dmz-01")["exposure"], "Internet-facing")
 
 
 class AssetPageTests(unittest.TestCase):

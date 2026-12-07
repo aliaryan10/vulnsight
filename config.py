@@ -51,6 +51,9 @@ class Config:
     PUBLIC_SUBNETS = [s for s in os.environ.get(
         "PUBLIC_SUBNETS", "203.0.113.0/24,198.51.100.0/24,192.0.2.0/24").split(",") if s]
     DMZ_SUBNETS = [s for s in os.environ.get("DMZ_SUBNETS", "172.20.0.0/16").split(",") if s]
+    # Lab network (host-only VirtualBox range by default). Hosts found here are always
+    # Exposure = Isolated and Environment = Lab / Sandbox, whatever ports they have open.
+    LAB_SUBNETS = [s for s in os.environ.get("LAB_SUBNETS", "192.168.56.0/24").split(",") if s]
 
     # ---- Time zone -----------------------------------------------------------
     # Timestamps are stored in UTC and shown in this zone (IANA name). Bahrain is UTC+3

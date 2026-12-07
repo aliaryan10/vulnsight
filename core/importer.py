@@ -275,33 +275,41 @@ def parse_json(text: str) -> dict:
 EXPOSURE_ORDER = ["Isolated", "Internal", "DMZ", "Internet-facing"]
 
 
-def exposure_from_scan(ip: str | None, open_ports: list, dmz_subnets=None, public_subnets=None) -> str:
+def _in_subnets(ip: str | None, nets) -> bool:
+    import ipaddress
+    try:
+        addr = ipaddress.ip_address(ip or "")
+    except ValueError:
+        return False
+    for net in nets or []:
+        try:
+            if addr in ipaddress.ip_network(net.strip(), strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def exposure_from_scan(ip: str | None, open_ports: list, dmz_subnets=None, public_subnets=None,
+                       lab_subnets=None) -> str:
     """Network exposure implied by an Nmap observation.
 
+    address inside a configured LAB subnet                  -> Isolated (always)
     public address (globally routable or in PUBLIC_SUBNETS) -> Internet-facing
     address inside a configured DMZ subnet                  -> DMZ
     private address with open services                      -> Internal
     no open services                                        -> Isolated
     """
     import ipaddress
-    if not open_ports:
+    if _in_subnets(ip, lab_subnets) or not open_ports:
         return "Isolated"
     try:
         addr = ipaddress.ip_address(ip or "")
     except ValueError:
         return "Internal"
-    def within(nets):
-        for net in nets or []:
-            try:
-                if addr in ipaddress.ip_network(net.strip(), strict=False):
-                    return True
-            except ValueError:
-                continue
-        return False
-
-    if addr.is_global or within(public_subnets):
+    if addr.is_global or _in_subnets(ip, public_subnets):
         return "Internet-facing"
-    if within(dmz_subnets):
+    if _in_subnets(ip, dmz_subnets):
         return "DMZ"
     return "Internal"
 
@@ -411,13 +419,19 @@ def nmap_feed(conn, discovered: dict, when: str) -> dict:
     discovered: {asset_id: [ip, created_by_this_import, [open ports]]}
     """
     changed, linked = 0, 0
-    dmz, public = _subnets("DMZ_SUBNETS"), _subnets("PUBLIC_SUBNETS")
+    dmz, public, lab = _subnets("DMZ_SUBNETS"), _subnets("PUBLIC_SUBNETS"), _subnets("LAB_SUBNETS")
     for aid, (ip, created, ports) in discovered.items():
-        row = conn.execute("SELECT exposure FROM assets WHERE id = ?", (aid,)).fetchone()
-        new = exposure_from_scan(ip, ports, dmz, public)
+        row = conn.execute("SELECT exposure, environment FROM assets WHERE id = ?", (aid,)).fetchone()
+        new = exposure_from_scan(ip, ports, dmz, public, lab)
         current = row["exposure"] if row else "Internal"
+        if _in_subnets(ip, lab):
+            # lab hosts are isolated test machines: pin them, never raise them to Internal
+            if (current, row["environment"] if row else None) != ("Isolated", "Lab / Sandbox"):
+                conn.execute("UPDATE assets SET exposure = 'Isolated', environment = 'Lab / Sandbox', updated_at = ? "
+                             "WHERE id = ?", (when, aid))
+                changed += 1
         # a new host takes the observed exposure; an existing one is only ever raised
-        if created or EXPOSURE_ORDER.index(new) > EXPOSURE_ORDER.index(current if current in EXPOSURE_ORDER else "Internal"):
+        elif created or EXPOSURE_ORDER.index(new) > EXPOSURE_ORDER.index(current if current in EXPOSURE_ORDER else "Internal"):
             if new != current:
                 conn.execute("UPDATE assets SET exposure = ?, updated_at = ? WHERE id = ?", (new, when, aid))
                 changed += 1

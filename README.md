@@ -84,6 +84,7 @@ python scripts/export_excel.py       :: export the whole dataset with risk score
 |---|---|---|
 | `TIMEZONE` | `Asia/Bahrain` | Time zone used to display every date and time (UTC+3). Timestamps are stored in UTC; SLA "today" uses this zone. Any IANA name works, e.g. `UTC` or `Europe/London`. The `tzdata` package supplies the zone database on Windows |
 | `DMZ_SUBNETS` | `172.20.0.0/16` | Hosts found by Nmap in these subnets are classed as DMZ |
+| `LAB_SUBNETS` | `192.168.56.0/24` | Lab network. Hosts found by Nmap here are always Exposure = Isolated and Environment = Lab / Sandbox, and are never raised to Internal |
 | `PUBLIC_SUBNETS` | documentation ranges (`203.0.113.0/24` …) | Treated as public (Internet-facing) in addition to real public addresses; the synthetic dataset uses these ranges instead of real public IPs |
 | `ALLOW_REGISTRATION` | `1` | Show **Request access** on the sign-in page |
 
