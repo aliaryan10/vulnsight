@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Users{% endblock %}
+{% block content %}
+{{ ui.page_head('Users & access', 'New registrations wait here for approval. Roles: viewer (read-only), analyst (import, update, verify), admin (users and risk model).') }}
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card-x"><div class="table-wrap"><table class="table-x">
+      <thead><tr><th>User</th><th>Email</th><th>Status</th><th>Role</th><th>Last login</th><th></th></tr></thead>
+      <tbody>{% for u in users %}<tr>
+        <td><b>{{ u.full_name }}</b><div class="small text-3 mono">{{ u.username }}</div></td>
+        <td class="small">{{ u.email or '—' }}</td>
+        <td><span class="badge-x {{ 'st-retest' if u.status == 'pending' else 'st-fixed' if u.status == 'active' else 'st-closed' }}">{{ u.status }}</span></td>
+        <td>{% if u.id != g.user.id and u.status != 'pending' %}<form method="post" action="{{ url_for('admin.user_action', user_id=u.id, action='role') }}">{{ ui.csrf() }}
+            <select class="form-select form-select-sm w-auto" name="role" data-autosubmit aria-label="Role">{% for r in ['viewer', 'analyst', 'admin'] %}<option {{ 'selected' if u.role == r }}>{{ r }}</option>{% endfor %}</select></form>
+          {% else %}<span class="role-pill">{{ u.role }}</span>{% endif %}</td>
+        <td class="small">{{ u.last_login|datetime if u.last_login else 'never' }}</td>
+        <td class="text-end">{% if u.id != g.user.id %}
+          {% if u.status == 'pending' %}
+          <form method="post" action="{{ url_for('admin.user_action', user_id=u.id, action='approve') }}" class="d-inline-flex gap-1">{{ ui.csrf() }}
+            <select class="form-select form-select-sm w-auto" name="role" aria-label="Approve as">{% for r in ['viewer', 'analyst'] %}<option>{{ r }}</option>{% endfor %}</select>
+            <button class="btn btn-success btn-sm">Approve</button></form>
+          <form method="post" action="{{ url_for('admin.user_action', user_id=u.id, action='reject') }}" class="d-inline" data-confirm="Reject and delete this registration?">{{ ui.csrf() }}<button class="btn btn-outline-danger btn-sm">Reject</button></form>
+          {% else %}
+          <form method="post" action="{{ url_for('admin.user_action', user_id=u.id, action='toggle') }}" class="d-inline">{{ ui.csrf() }}<button class="btn btn-ghost btn-sm">{{ 'Disable' if u.status == 'active' else 'Enable' }}</button></form>
+          {% endif %}{% else %}<span class="small text-3">you</span>{% endif %}</td>
+      </tr>{% endfor %}</tbody></table></div></div>
+  </div>
+  <div class="col-xl-4">
+    <form class="card-x card-body-x" method="post">{{ ui.csrf() }}
+      <h2 class="h6 fw-semibold mb-3">Create a user</h2>
+      <label class="form-label small" for="u_full">Full name</label><input class="form-control mb-2" id="u_full" name="full_name">
+      <label class="form-label small" for="u_name">Username</label><input class="form-control mb-2" id="u_name" name="username" required>
+      <label class="form-label small" for="u_email">Email</label><input class="form-control mb-2" id="u_email" name="email" type="email">
+      <label class="form-label small" for="u_pw">Password</label><input class="form-control mb-1" id="u_pw" name="password" type="password" required>
+      <div class="form-text mb-2">At least 10 characters with upper and lower case, a number and a symbol.</div>
+      <label class="form-label small" for="u_role">Role</label><select class="form-select mb-3" id="u_role" name="role"><option>analyst</option><option>viewer</option><option>admin</option></select>
+      <button class="btn btn-primary w-100"><i class="bi bi-person-plus me-1"></i>Create user</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

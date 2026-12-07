@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Executive summary{% endblock %}
+{% block content %}
+{% call ui.page_head('Executive security summary', 'Generated ' ~ today|date ~ ' by ' ~ g.user.full_name ~ ' · synthetic research dataset', [('Reports', url_for('reports.index'))]) %}
+  <button class="btn btn-primary btn-sm" type="button" data-print><i class="bi bi-printer me-1"></i>Print / save as PDF</button>
+{% endcall %}
+<div class="card-x card-body-x mb-3">
+  <h2 class="h6 fw-semibold">Summary</h2>
+  <p class="mb-0">The organisation has <b>{{ kpi.active|num }}</b> active findings on <b>{{ kpi.assets_at_risk|num }}</b> of {{ kpi.assets|num }} assets.
+  <b>{{ kpi.p1|num }}</b> are priority P1 (fix within {{ model.sla.P1 }} days) and <b>{{ kpi.kev|num }}</b> involve vulnerabilities known to be exploited in the wild (CISA KEV).
+  {{ kpi.overdue|num }} findings are past their due date. Since monitoring began, <b>{{ kpi.risk_reduction }}%</b> of detected risk has been removed through verified fixes,
+  with a mean time to remediate of {{ kpi.mttr }} days and SLA compliance of {{ kpi.sla_compliance }}%.
+  Applying business context changed the priority of <b>{{ sp.summary.changed_pct }}%</b> of findings compared with CVSS severity alone.</p>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3">{{ ui.kpi('Active findings', kpi.active|num, 'bug') }}</div>
+  <div class="col-6 col-lg-3">{{ ui.kpi('P1 critical', kpi.p1|num, 'exclamation-octagon', '', 'critical') }}</div>
+  <div class="col-6 col-lg-3">{{ ui.kpi('Known exploited', kpi.kev|num, 'fire', '', 'serious') }}</div>
+  <div class="col-6 col-lg-3">{{ ui.kpi('Risk reduced', kpi.risk_reduction, 'graph-down-arrow', '', 'good', none, '%') }}</div>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="card-x h-100"><div class="card-head"><h2>Priority of active findings</h2></div>
+    <table class="table-x compact"><tbody>{% for p, n in dist.priority.items() %}<tr><td>{{ ui.priority(p) }}</td><td class="num-cell">{{ n|num }}</td><td class="num-cell text-3">{{ (100 * n / (kpi.active or 1))|round(1) }}%</td><td class="small text-3">fix within {{ model.sla[p] }} days</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="col-lg-6"><div class="card-x h-100"><div class="card-head"><h2>Before and after (baseline scan)</h2></div>
+    {% if ba %}<table class="table-x compact"><thead><tr><th></th><th class="num-cell">Baseline</th><th class="num-cell">Still open</th><th class="num-cell">Reduction</th></tr></thead><tbody>
+      {% for k, label in [('findings', 'Findings'), ('risk', 'Total risk'), ('high', 'P1 + P2'), ('kev', 'Known exploited')] %}<tr><td>{{ label }}</td><td class="num-cell">{{ ba.before[k]|num }}</td><td class="num-cell">{{ ba.after[k]|num }}</td><td class="num-cell fw-bold">{{ ba.change[k] }}%</td></tr>{% endfor %}
+    </tbody></table>{% endif %}
+    <div class="card-body-x small text-2">{{ reassess.total|num }} fixes were reassessed: {{ reassess.verified|num }} verified, {{ reassess.failed|num }} failed and were reopened ({{ reassess.success_rate }}% success).</div></div></div>
+</div>
+<div class="card-x mb-3"><div class="card-head"><h2>Ten highest-risk findings</h2></div>
+  <table class="table-x compact"><thead><tr><th>Finding</th><th>Asset / owner</th><th class="num-cell">CVSS</th><th>Risk</th><th>Due</th></tr></thead><tbody>
+  {% for f in top_findings %}<tr><td class="title-cell"><span class="t">{{ f.title }}</span><span class="s">{{ f.id|fref }} · {{ f.vuln_ref }} {{ ui.kev(f.is_kev) }}</span></td>
+    <td class="small">{{ f.hostname }}<div class="text-3">{{ f.owner_role }} · {{ f.exposure }}</div></td><td class="num-cell">{{ f.cvss_score }}</td><td>{{ ui.risk(f.risk_score, f.priority) }}</td><td class="small">{{ ui.due(f.due_date, f.status) }}</td></tr>{% endfor %}
+  </tbody></table></div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="card-x h-100"><div class="card-head"><h2>Assets carrying the most risk</h2></div>
+    <table class="table-x compact"><tbody>{% for a in top_assets %}<tr><td><b>{{ a.hostname }}</b><div class="small text-3">{{ a.asset_type }} · {{ a.owner_role }}</div></td><td class="num-cell">{{ a.open_findings }} findings</td><td class="num-cell fw-bold">{{ a.risk_total|num }}</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="col-lg-6"><div class="card-x h-100"><div class="card-head"><h2>Risk by business function</h2></div>
+    <table class="table-x compact"><tbody>{% for r in dist.function[:8] %}<tr><td>{{ r.label }}</td><td class="num-cell">{{ r.findings|num }}</td><td class="num-cell">{{ r.p1|num }} P1</td><td class="num-cell fw-bold">{{ r.risk|num }}</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+<div class="card-x card-body-x small text-2"><b>Method.</b> Each finding is scored 0–100:
+  {% for key, label, desc in components %}{{ label }} ({{ desc }}){{ ', ' if not loop.last else '.' }}{% endfor %}
+  Guard-rails raise CISA KEV findings to at least 75 (90 if exposed). Exploitation data: {{ intel.vulns.kev|num }} KEV CVEs, {{ intel.vulns.epss|num }} EPSS scores. Bands: P1 ≥ {{ model.bands.P1|int }}, P2 ≥ {{ model.bands.P2|int }}, P3 ≥ {{ model.bands.P3|int }}.</div>
+{% endblock %}

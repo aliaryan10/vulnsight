@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Reports & Evaluation{% endblock %}
+{% block content %}
+{% call ui.page_head('Reports & evaluation', 'Evidence that contextual risk prioritises better than CVSS alone, and that remediation actually reduces risk.') %}
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('findings.export', fmt='csv', status='all') }}"><i class="bi bi-download me-1"></i>All findings (CSV)</a>
+  <a class="btn btn-primary btn-sm" href="{{ url_for('reports.executive') }}"><i class="bi bi-file-earmark-text me-1"></i>Executive summary</a>
+{% endcall %}
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-2">{{ ui.kpi('Risk reduced', kpi.risk_reduction, 'graph-down-arrow', 'Of all risk ever detected', 'good', none, '%') }}</div>
+  <div class="col-6 col-xl-2">{{ ui.kpi('Re-prioritised', sp.summary.changed_pct, 'arrow-left-right', 'Change level vs CVSS band', 'accent', none, '%') }}</div>
+  <div class="col-6 col-xl-2">{{ ui.kpi('KEV in top ranks', ranking.kev_recall_risk, 'fire', 'CVSS ranking: ' ~ ranking.kev_recall_cvss ~ '%', 'critical', none, '%') }}</div>
+  <div class="col-6 col-xl-2">{{ ui.kpi('MTTR', kpi.mttr, 'stopwatch', '+ ' ~ kpi.mttv ~ ' days to verify', '', none, ' d') }}</div>
+  <div class="col-6 col-xl-2">{{ ui.kpi('SLA compliance', kpi.sla_compliance, 'speedometer2', kpi.on_time|num ~ ' closed on time', '', none, '%') }}</div>
+  <div class="col-6 col-xl-2">{{ ui.kpi('Fix success', reassess.success_rate, 'patch-check', reassess.total|num ~ ' reassessments', 'good', none, '%') }}</div>
+</div>
+
+{# ---- 1. CVSS vs contextual risk ---- #}
+<h2 class="h6 small-caps mt-4 mb-2">1 · CVSS severity versus contextual risk</h2>
+<div class="row g-3 mb-3">
+  <div class="col-xl-6">
+    <div class="card-x h-100"><div class="card-head"><div><h2>Severity × priority matrix</h2><p class="hint">Active findings. Diagonal = same level; above it = escalated by context, below = de-escalated.</p></div></div>
+      <div class="table-wrap"><table class="table-x matrix">
+        <thead><tr><th class="text-start">CVSS ↓ / priority →</th>{% for p in ['P1', 'P2', 'P3', 'P4'] %}<th><span class="badge-x prio-{{ p }}">{{ p }}</span></th>{% endfor %}<th>Total</th></tr></thead>
+        <tbody>
+        {% set band = {'Critical': 'P1', 'High': 'P2', 'Medium': 'P3', 'Low': 'P4', 'Info': 'P4'} %}
+        {% for sev, row in sp.matrix.items() %}
+          <tr><th class="text-start">{{ ui.severity(sev) }}</th>
+          {% for p, n in row.items() %}
+            {% set pct = (100 * n / sp.max)|round|int %}
+            <td style="background: color-mix(in srgb, var(--series-1) {{ [pct * 0.85, 4 if n else 0]|max }}%, transparent); {{ 'color:#fff;' if pct > 55 }} {{ 'outline: 2px solid var(--text-3); outline-offset: -2px;' if band[sev] == p }}" title="{{ sev }} → {{ p }}: {{ n|num }}">{{ n|num }}</td>
+          {% endfor %}<td class="text-2">{{ row.values()|sum|num }}</td></tr>
+        {% endfor %}
+        </tbody></table></div>
+      <div class="card-body-x small d-flex gap-4">
+        <span><i class="bi bi-arrow-up-circle" style="color:var(--critical)"></i> <b>{{ sp.summary.escalated|num }}</b> escalated</span>
+        <span><i class="bi bi-arrow-down-circle" style="color:var(--good)"></i> <b>{{ sp.summary.deescalated|num }}</b> de-escalated</span>
+        <span><i class="bi bi-dash-circle text-3"></i> <b>{{ sp.summary.unchanged|num }}</b> unchanged</span></div></div>
+  </div>
+  <div class="col-xl-6">
+    <div class="card-x h-100"><div class="card-head"><div><h2>Distribution across the four levels</h2><p class="hint">CVSS spreads work evenly by technical severity; context concentrates P1 on what matters.</p></div>
+      <div class="legend"><span><i style="background:var(--series-1)"></i>CVSS only</span><span><i style="background:var(--series-2)"></i>Contextual risk</span></div></div>
+      <div class="card-body-x"><div class="chart-box lg"><canvas id="compareChart" aria-label="CVSS severity versus priority"></canvas></div></div></div>
+  </div>
+</div>
+
+<div class="card-x mb-3"><div class="card-head"><div><h2>Top {{ ranking.limit }}: CVSS ranking versus risk ranking</h2>
+  <p class="hint">Only {{ ranking.overlap }} of {{ ranking.limit }} findings appear in both lists. Of the {{ ranking.kev_total|num }} active known-exploited findings, the top {{ ranking.kev_total|num }} by risk contain {{ ranking.kev_recall_risk }}%; by CVSS only {{ ranking.kev_recall_cvss }}%.</p></div></div>
+  <div class="row g-0">
+    {% for title, rows, st in [('Ranked by CVSS only', ranking.by_cvss, ranking.cvss_stats), ('Ranked by contextual risk', ranking.by_risk, ranking.risk_stats)] %}
+    <div class="col-lg-6 {{ 'border-end' if loop.first }}">
+      <div class="px-3 pt-3 d-flex justify-content-between align-items-center"><b class="small">{{ title }}</b>
+        <span class="small text-3">KEV {{ st.kev }} · exposed {{ st.exposed }} · production {{ st.production }} · dev/test {{ st.nonprod }}</span></div>
+      <table class="table-x compact mt-2"><thead><tr><th>#</th><th>Finding</th><th>Owner / exposure</th><th class="num-cell">CVSS</th><th class="num-cell">Risk</th></tr></thead>
+        <tbody>{% for r in rows %}<tr data-href="{{ url_for('findings.detail', finding_id=r.id) }}">
+          <td class="text-3 small">{{ loop.index }}</td>
+          <td class="title-cell" style="max-width:260px"><span class="t small">{{ r.title }}</span><span class="s">{{ r.hostname }} {{ ui.kev(r.is_kev) }}</span></td>
+          <td class="small">{{ r.owner_role }}<div class="text-3">{{ r.exposure }} · {{ r.environment }}</div></td>
+          <td class="num-cell">{{ r.cvss_score }}</td><td class="num-cell"><span class="badge-x prio-{{ r.priority }}">{{ '%.1f'|format(r.risk_score) }}</span></td></tr>{% endfor %}</tbody></table>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+{# ---- 2. Context factors ---- #}
+<h2 class="h6 small-caps mt-4 mb-2">2 · Effect of context (mentor feedback: who uses the device)</h2>
+<div class="row g-3 mb-3">
+  {% for key, title in [('owner_role', 'Average risk by owner role'), ('privilege', 'Average risk by privilege'), ('environment', 'Average risk by environment')] %}
+  <div class="col-xl-4">
+    <div class="card-x h-100"><div class="card-head"><div><h2>{{ title }}</h2><p class="hint">Active findings · average score (P1 count)</p></div></div>
+      <div class="card-body-x table-scroll" style="max-height:340px">
+        {% set mx = dist[key]|map(attribute='avg_risk')|max %}
+        {% for r in dist[key] %}<div class="hbar"><span class="lbl" title="{{ r.label }}">{{ r.label }}</span><div class="trk"><div class="fil" style="width: {{ 100 * r.avg_risk / mx }}%"></div></div><span class="v">{{ r.avg_risk }} <span class="text-3 small fw-normal">({{ r.p1|num }})</span></span></div>{% endfor %}
+      </div></div>
+  </div>
+  {% endfor %}
+</div>
+
+{# ---- 3. Remediation effectiveness ---- #}
+<h2 class="h6 small-caps mt-4 mb-2">3 · Remediation effectiveness</h2>
+<div class="row g-3 mb-3">
+  <div class="col-xl-6">
+    <div class="card-x h-100"><div class="card-head"><div><h2>Open risk over time</h2><p class="hint">Sum of risk scores of active findings, weekly.</p></div></div>
+      <div class="card-body-x"><div class="chart-box"><canvas id="riskTrend" aria-label="Open risk per week"></canvas></div></div></div>
+  </div>
+  <div class="col-xl-6">
+    <div class="card-x h-100"><div class="card-head"><div><h2>New versus verified-closed findings</h2><p class="hint">Weekly. Findings arrive and are verified in the four-weekly scan cycles, so the bars peak on scan weeks.</p></div>
+      <div class="legend"><span><i style="background:var(--series-1)"></i>New</span><span><i style="background:var(--series-3)"></i>Verified closed</span></div></div>
+      <div class="card-body-x"><div class="chart-box"><canvas id="flowChart" aria-label="New and closed findings per week"></canvas></div></div></div>
+  </div>
+  <div class="col-xl-6">
+    <div class="card-x h-100"><div class="card-head"><div><h2>Before and after, by business function</h2><p class="hint">{% if ba %}Risk of the baseline-scan findings ({{ ba.baseline.imported_at|date }}) then, and what is still open.{% endif %}</p></div>
+      <div class="legend"><span><i style="background:var(--series-1)"></i>Baseline</span><span><i style="background:var(--series-2)"></i>Today</span></div></div>
+      <div class="card-body-x">{% if ba %}<div class="chart-box lg"><canvas id="baChart" aria-label="Before and after per function"></canvas></div>
+        <table class="table-x compact mt-2"><thead><tr><th></th><th class="num-cell">Findings</th><th class="num-cell">Risk</th><th class="num-cell">P1</th><th class="num-cell">KEV</th></tr></thead><tbody>
+          <tr><td>Baseline</td>{% for k in ['findings', 'risk', 'p1', 'kev'] %}<td class="num-cell">{{ ba.before[k]|num }}</td>{% endfor %}</tr>
+          <tr><td>Still open</td>{% for k in ['findings', 'risk', 'p1', 'kev'] %}<td class="num-cell">{{ ba.after[k]|num }}</td>{% endfor %}</tr>
+          <tr><td><b>Reduction</b></td>{% for k in ['findings', 'risk', 'p1', 'kev'] %}<td class="num-cell fw-bold" style="color:var(--good-text)">{{ ba.change[k] }}%</td>{% endfor %}</tr>
+        </tbody></table>{% else %}{{ ui.empty('No baseline scan.') }}{% endif %}</div></div>
+  </div>
+  <div class="col-xl-6">
+    <div class="card-x h-100"><div class="card-head"><div><h2>Verification results per month</h2><p class="hint">Fixes confirmed versus fixes that failed and were reopened.</p></div>
+      <div class="legend"><span><i style="background:var(--series-3)"></i>Verified fixed</span><span><i style="background:var(--series-2)"></i>Still vulnerable</span></div></div>
+      <div class="card-body-x"><div class="chart-box lg"><canvas id="verifyChart" aria-label="Verification results"></canvas></div>
+        <div class="small text-2 mt-2">{% for m, r in reassess.by_method.items() %}<span class="me-3"><b>{{ m }}</b>: {{ r['Verified Fixed']|num }} fixed, {{ r['Still Vulnerable']|num }} failed</span>{% endfor %}</div></div></div>
+  </div>
+</div>
+<script type="application/json" id="repData">{{ {'trend': trend, 'priority': dist.priority, 'severity': dist.severity, 'ba': ba, 'monthly': reassess.monthly}|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script nonce="{{ csp_nonce }}">VS.page(() => VS.reports(VS.data('repData')));</script>{% endblock %}

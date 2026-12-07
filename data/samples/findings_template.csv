@@ -1,0 +1,3 @@
+asset_tag,hostname,ip_address,vuln_ref,cve_id,title,cvss_score,cvss_vector,port,protocol,service,description,solution,source,evidence
+,ceo-lt-new01,10.40.8.21,,CVE-2024-38063,Windows TCP/IP Remote Code Execution Vulnerability,9.8,CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,0,tcp,,Real CVE: description/CVSS/CWE are filled in from NVD on import,Install the August 2024 Windows security update,Manual assessment,KB5041585 missing
+,intern-lt-new02,10.40.9.77,,,Example: Outdated browser extension with known data-leak flaw,5.3,CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:N/A:N,0,,,A custom finding without a CVE becomes a scanner (SCN-) vulnerability,Remove or update the extension,Manual assessment,

@@ -1,0 +1,115 @@
+{# Reusable UI components. Import with:  {% import "_macros.html" as ui with context %} #}
+
+{% macro page_head(title, sub='', crumbs=none) -%}
+  <div class="page-head">
+    <div>
+      {% if crumbs %}<div class="crumbs">{% for label, url in crumbs %}<a href="{{ url }}">{{ label }}</a> <i class="bi bi-chevron-right small"></i> {% endfor %}</div>{% endif %}
+      <h1>{{ title }}</h1>
+      {% if sub %}<p class="sub">{{ sub }}</p>{% endif %}
+    </div>
+    {% if caller %}<div class="actions">{{ caller() }}</div>{% endif %}
+  </div>
+{%- endmacro %}
+
+{% macro priority(p) -%}
+  <span class="badge-x prio-{{ p }}" title="Contextual risk priority">{{ p }} · {{ PRIORITY_LABELS[p] }}</span>
+{%- endmacro %}
+
+{% macro severity(s) -%}
+  <span class="badge-x sev-{{ s|lower }}" title="CVSS severity">{{ s }}</span>
+{%- endmacro %}
+
+{% macro sev_from_cvss(c) -%}
+  {% set s = 'Critical' if c >= 9 else 'High' if c >= 7 else 'Medium' if c >= 4 else 'Low' if c > 0 else 'Info' %}
+  <span class="badge-x sev-{{ s|lower }}" title="CVSS {{ c }}">{{ '%.1f'|format(c) }} {{ s }}</span>
+{%- endmacro %}
+
+{% macro status(s) -%}
+  <span class="badge-x st-{{ s|slug }}">{{ s }}</span>
+{%- endmacro %}
+
+{% macro kev(flag) -%}
+  {% if flag %}<span class="badge-x kev" title="Listed in CISA Known Exploited Vulnerabilities"><i class="bi bi-fire"></i>KEV</span>{% endif %}
+{%- endmacro %}
+
+{% macro source(s) -%}
+  {% set icon = {'NVD': 'database-check', 'Synthetic': 'beaker', 'Scanner': 'radar'} %}
+  <span class="badge-x src-{{ s|lower }}" title="{{ 'Real CVE from the National Vulnerability Database' if s == 'NVD' else 'Synthetic vulnerability (fictional product)' if s == 'Synthetic' else 'Reported by a scanner without a CVE' }}"><i class="bi bi-{{ icon.get(s, 'circle') }}"></i>{{ 'CVE' if s == 'NVD' else s }}</span>
+{%- endmacro %}
+
+{% macro exposure(e) -%}
+  {% set icons = {'Internet-facing': 'globe2', 'DMZ': 'bricks', 'Internal': 'building', 'Isolated': 'shield-slash'} %}
+  <span class="badge-x tag"><i class="bi bi-{{ icons.get(e, 'circle') }}"></i>{{ e }}</span>
+{%- endmacro %}
+
+{% macro control(label, state) -%}
+  <span class="badge-x ctl-{{ state|lower }}" title="{{ label }}: {{ state }}"><i class="bi bi-{{ 'shield-check' if state == 'Verified' else 'shield-exclamation' if state == 'Claimed' else 'shield' }}"></i>{{ label }}</span>
+{%- endmacro %}
+
+{% macro criticality(c) -%}
+  <span class="d-inline-flex align-items-center gap-2" title="Business criticality {{ c }}/4">
+    <span class="crit-dots">{% for i in range(1, 5) %}<i class="{{ 'on' if i <= c }}"></i>{% endfor %}</span>
+    <span class="small text-2">{{ CRITICALITY_LABELS[c] }}</span></span>
+{%- endmacro %}
+
+{% macro risk(score, p) -%}
+  <div class="risk" title="Risk score {{ score }} / 100 ({{ p }})">
+    <div class="risk-track"><div class="risk-fill fill-{{ p }}" style="width: {{ score }}%"></div></div>
+    <span class="risk-val">{{ '%.1f'|format(score) }}</span>
+  </div>
+{%- endmacro %}
+
+{% macro due(date, status) -%}
+  {% if status == 'Closed' %}<span class="text-3">—</span>
+  {% elif date and date < today %}<span class="overdue" title="SLA breached"><i class="bi bi-alarm"></i> {{ date|date }}</span>
+  {% else %}<span class="text-2">{{ date|date }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro sort_link(label, key, filters, default='') -%}
+  {% set current = filters.get('sort', default) %}
+  {% set args = dict(filters) %}{% set _ = args.update({'sort': key, 'page': 1}) %}
+  <a class="sort-link {{ 'active' if current == key }}" href="?{{ args|urlencode }}">{{ label }}{% if current == key %} <i class="bi bi-arrow-down-short"></i>{% endif %}</a>
+{%- endmacro %}
+
+{% macro pager(p, filters, page_key='page') -%}
+  {% if p.total %}
+  <div class="pager-x">
+    <span class="small text-3">Showing {{ '{:,}'.format(p.first) }}–{{ '{:,}'.format(p.last) }} of {{ '{:,}'.format(p.total) }}</span>
+    {% if p.pages > 1 %}
+    {% set args = dict(filters) %}
+    <ul class="pagination pagination-sm">
+      {% set _ = args.update({page_key: p.page - 1}) %}
+      <li class="page-item {{ 'disabled' if p.page == 1 }}"><a class="page-link" href="?{{ args|urlencode }}" aria-label="Previous"><i class="bi bi-chevron-left"></i></a></li>
+      {% for n in [1, p.page - 2, p.page - 1, p.page, p.page + 1, p.page + 2, p.pages]|unique|sort if n >= 1 and n <= p.pages %}
+        {% if not loop.first and n - loop.previtem > 1 %}<li class="page-item disabled"><span class="page-link">…</span></li>{% endif %}
+        {% set _ = args.update({page_key: n}) %}
+        <li class="page-item {{ 'active' if n == p.page }}"><a class="page-link" href="?{{ args|urlencode }}">{{ '{:,}'.format(n) }}</a></li>
+      {% endfor %}
+      {% set _ = args.update({page_key: p.page + 1}) %}
+      <li class="page-item {{ 'disabled' if p.page == p.pages }}"><a class="page-link" href="?{{ args|urlencode }}" aria-label="Next"><i class="bi bi-chevron-right"></i></a></li>
+    </ul>
+    {% endif %}
+  </div>
+  {% endif %}
+{%- endmacro %}
+
+{% macro kpi(label, value, icon, foot='', accent='', href=none, suffix='') -%}
+  {% if href %}<a class="kpi {{ 'accent-' ~ accent if accent }}" href="{{ href }}">{% else %}<div class="kpi {{ 'accent-' ~ accent if accent }}">{% endif %}
+    <span class="label"><i class="bi bi-{{ icon }}"></i>{{ label }}</span>
+    <span class="value">{{ value }}{% if suffix %}<small>{{ suffix }}</small>{% endif %}</span>
+    {% if foot %}<span class="foot">{{ foot }}</span>{% endif %}
+  {% if href %}</a>{% else %}</div>{% endif %}
+{%- endmacro %}
+
+{% macro select(name, options, current, placeholder, labels=none) -%}
+  <select class="form-select" name="{{ name }}" data-autosubmit aria-label="{{ placeholder }}">
+    <option value="">{{ placeholder }}</option>
+    {% for o in options %}<option value="{{ o }}" {{ 'selected' if current|string == o|string }}>{{ labels[o] if labels else o }}</option>{% endfor %}
+  </select>
+{%- endmacro %}
+
+{% macro empty(text, icon='inbox') -%}
+  <div class="empty"><i class="bi bi-{{ icon }}"></i>{{ text }}</div>
+{%- endmacro %}
+
+{% macro csrf() -%}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{%- endmacro %}

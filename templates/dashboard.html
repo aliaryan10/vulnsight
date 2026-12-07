@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+{% call ui.page_head('Security overview', 'Contextual risk across ' ~ '{:,}'.format(kpi.assets) ~ ' assets and ' ~ '{:,}'.format(kpi.total) ~ ' findings. Priorities combine CVSS with business impact, exposure, exploitation and who uses each device.') %}
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('reports.executive') }}"><i class="bi bi-file-earmark-text me-1"></i>Executive summary</a>
+  <a class="btn btn-primary btn-sm" href="{{ url_for('findings.index', priority='P1', status='active') }}"><i class="bi bi-lightning-charge me-1"></i>Work on P1 findings</a>
+{% endcall %}
+
+{# ---- KPI row ---- #}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-4 col-xxl-2">{{ ui.kpi('Total findings', kpi.total|num, 'bug', kpi.active|num ~ ' active · ' ~ kpi.closed|num ~ ' closed', 'accent', url_for('findings.index')) }}</div>
+  <div class="col-6 col-lg-4 col-xxl-2">{{ ui.kpi('P1 Critical (active)', kpi.p1|num, 'exclamation-octagon', kpi.assets_at_risk|num ~ ' assets have active findings', 'critical', url_for('findings.index', priority='P1', status='active')) }}</div>
+  <div class="col-6 col-lg-4 col-xxl-2">{{ ui.kpi('Known exploited (KEV)', kpi.kev|num, 'fire', 'Active findings on CISA KEV CVEs', 'serious', url_for('findings.index', kev=1, status='active')) }}</div>
+  <div class="col-6 col-lg-4 col-xxl-2">{{ ui.kpi('SLA overdue', kpi.overdue|num, 'alarm', (100 * kpi.overdue / (kpi.active or 1))|round(1) ~ '% of active findings', 'warning', url_for('findings.index', overdue=1)) }}</div>
+  <div class="col-6 col-lg-4 col-xxl-2">{{ ui.kpi('Mean time to remediate', kpi.mttr, 'stopwatch', 'Verification takes ' ~ kpi.mttv ~ ' more days', '', none, ' days') }}</div>
+  <div class="col-6 col-lg-4 col-xxl-2">{{ ui.kpi('Risk reduced', kpi.risk_reduction, 'graph-down-arrow', 'SLA compliance ' ~ kpi.sla_compliance ~ '%', 'good', url_for('reports.index'), '%') }}</div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-xl-8">
+    <div class="card-x h-100">
+      <div class="card-head"><div><h2>Active findings over time</h2><p class="hint">Weekly, last 26 weeks. Reconstructed from detection and verified-closure dates.</p></div>
+        <div class="legend"><span><i style="background:var(--series-1)"></i>Active findings</span></div></div>
+      <div class="card-body-x"><div class="chart-box"><canvas id="trendChart" aria-label="Active findings per week"></canvas></div></div>
+    </div>
+  </div>
+  <div class="col-xl-4">
+    <div class="card-x h-100">
+      <div class="card-head"><div><h2>Priority of active findings</h2><p class="hint">Contextual risk priority (P1–P4).</p></div></div>
+      <div class="card-body-x">
+        <div class="chart-box sm"><canvas id="priorityChart" aria-label="Priority distribution"></canvas></div>
+        <div class="mt-3">
+          {% for p, n in dist.priority.items() %}
+          <a class="d-flex justify-content-between align-items-center py-1 text-decoration-none" href="{{ url_for('findings.index', priority=p, status='active') }}">
+            {{ ui.priority(p) }}<span class="fw-semibold" style="color:var(--text)">{{ n|num }} <span class="text-3 fw-normal small">({{ (100 * n / (kpi.active or 1))|round(1) }}%)</span></span></a>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-xl-5">
+    <div class="card-x h-100">
+      <div class="card-head"><div><h2>CVSS severity vs contextual priority</h2><p class="hint">{{ sp.summary.changed_pct }}% of active findings change level once context is applied.</p></div>
+        <div class="legend"><span><i style="background:var(--series-1)"></i>CVSS only</span><span><i style="background:var(--series-2)"></i>Contextual risk</span></div></div>
+      <div class="card-body-x"><div class="chart-box"><canvas id="compareChart" aria-label="CVSS severity versus risk priority"></canvas></div>
+        <div class="d-flex gap-3 small mt-2"><span><i class="bi bi-arrow-up-circle" style="color:var(--critical)"></i> {{ sp.summary.escalated|num }} escalated</span>
+          <span><i class="bi bi-arrow-down-circle" style="color:var(--good)"></i> {{ sp.summary.deescalated|num }} de-escalated</span></div></div>
+    </div>
+  </div>
+  <div class="col-xl-4">
+    <div class="card-x h-100">
+      <div class="card-head"><div><h2>Average risk by device owner</h2><p class="hint">Same vulnerabilities, different targets: executives and admins rank higher.</p></div></div>
+      <div class="card-body-x table-scroll" style="max-height:320px">
+        {% set mx = dist.owner_role|map(attribute='avg_risk')|max %}
+        {% for r in dist.owner_role %}
+        <div class="hbar"><a class="lbl" href="{{ url_for('findings.index', owner_role=r.label, status='active') }}" title="{{ r.label }}">{{ r.label }}</a>
+          <div class="trk"><div class="fil" style="width: {{ 100 * r.avg_risk / mx }}%"></div></div><span class="v">{{ r.avg_risk }}</span></div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-3">
+    <div class="card-x h-100">
+      <div class="card-head"><div><h2>Intelligence coverage</h2><p class="hint">Data behind the exploitation score.</p></div><a class="small" href="{{ url_for('intel.index') }}">Details</a></div>
+      <div class="card-body-x">
+        <dl class="kv mb-3">
+          <dt>Catalogue</dt><dd>{{ intel.vulns.total|num }} vulnerabilities</dd>
+          <dt>Real CVEs</dt><dd>{{ intel.vulns.cves|num }} <span class="text-3">({{ intel.vulns.enriched|num }} enriched)</span></dd>
+          <dt>Synthetic</dt><dd>{{ intel.vulns.synthetic|num }}</dd>
+          <dt>EPSS scores</dt><dd>{{ intel.vulns.epss|num }}</dd>
+          <dt>CISA KEV</dt><dd>{{ intel.vulns.kev|num }} CVEs</dd>
+        </dl>
+        <div class="small-caps mb-1">Evidence gaps</div>
+        <a href="{{ url_for('findings.index', gaps=1, status='active') }}" class="d-block">{{ intel.active_with_gaps|num }} active findings</a>
+        <div class="small text-3">scored with at least one assumption (unknown exploit data or unverified control).</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-xl-6">
+    <div class="card-x h-100">
+      <div class="card-head"><div><h2>Highest-risk findings</h2><p class="hint">What to fix first.</p></div><a class="small" href="{{ url_for('findings.index') }}">All findings</a></div>
+      <div class="table-wrap"><table class="table-x compact">
+        <thead><tr><th>Finding</th><th>Asset</th><th>Risk</th><th>Priority</th></tr></thead>
+        <tbody>
+        {% for f in top_findings %}
+          <tr data-href="{{ url_for('findings.detail', finding_id=f.id) }}">
+            <td class="title-cell" style="max-width:300px"><span class="t">{{ f.title }}</span><span class="s mono">{{ f.id|fref }} · {{ f.vuln_ref }} {{ ui.kev(f.is_kev) }}</span></td>
+            <td class="small text-nowrap"><div>{{ f.hostname }}</div><div class="text-3 text-truncate" style="max-width:150px">{{ f.owner_role }}</div></td>
+            <td>{{ ui.risk(f.risk_score, f.priority) }}</td><td>{{ ui.priority(f.priority) }}</td></tr>
+        {% endfor %}
+        </tbody></table></div>
+    </div>
+  </div>
+  <div class="col-xl-6">
+    <div class="card-x h-100">
+      <div class="card-head"><div><h2>Highest-risk assets</h2><p class="hint">Sum of active risk per asset.</p></div><a class="small" href="{{ url_for('assets.index') }}">All assets</a></div>
+      <div class="table-wrap"><table class="table-x compact">
+        <thead><tr><th>Asset</th><th>Owner</th><th class="num-cell">Active</th><th class="num-cell">P1</th><th class="num-cell">Total risk</th></tr></thead>
+        <tbody>
+        {% for a in top_assets %}
+          <tr data-href="{{ url_for('assets.detail', asset_id=a.id) }}">
+            <td><div class="fw-semibold">{{ a.hostname }}</div><div class="small text-3">{{ a.asset_tag }} · {{ a.asset_type }}</div></td>
+            <td class="small">{{ a.owner_role }}<div class="text-3">{{ a.exposure }}</div></td>
+            <td class="num-cell">{{ a.open_findings }}</td><td class="num-cell">{{ a.p1_findings }}</td>
+            <td class="num-cell fw-bold">{{ a.risk_total|num }}</td></tr>
+        {% endfor %}
+        </tbody></table></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-6">
+    <div class="card-x h-100">
+      <div class="card-head"><div><h2>Active risk by business function</h2><p class="hint">Top 12 functions, sum of risk scores.</p></div></div>
+      <div class="card-body-x">
+        {% set mx = dist.function|map(attribute='risk')|max %}
+        {% for r in dist.function %}
+        <div class="hbar"><a class="lbl" href="{{ url_for('findings.index', function=r.label, status='active') }}">{{ r.label }}</a>
+          <div class="trk"><div class="fil" style="width: {{ 100 * r.risk / mx }}%"></div></div><span class="v">{{ r.risk|num }}</span></div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-6">
+    <div class="card-x h-100">
+      <div class="card-head"><div><h2>Exposure and device class</h2><p class="hint">Active findings and average risk.</p></div></div>
+      <div class="table-wrap"><table class="table-x compact">
+        <thead><tr><th>Exposure</th><th class="num-cell">Findings</th><th class="num-cell">Avg risk</th><th class="num-cell">P1</th></tr></thead>
+        <tbody>{% for r in dist.exposure %}<tr data-href="{{ url_for('findings.index', exposure=r.label, status='active') }}"><td>{{ ui.exposure(r.label) }}</td><td class="num-cell">{{ r.findings|num }}</td><td class="num-cell">{{ r.avg_risk }}</td><td class="num-cell">{{ r.p1|num }}</td></tr>{% endfor %}</tbody>
+        <thead><tr><th>Device class</th><th class="num-cell">Findings</th><th class="num-cell">Avg risk</th><th class="num-cell">P1</th></tr></thead>
+        <tbody>{% for r in dist.device_class %}<tr data-href="{{ url_for('findings.index', device_class=r.label, status='active') }}"><td>{{ r.label }}</td><td class="num-cell">{{ r.findings|num }}</td><td class="num-cell">{{ r.avg_risk }}</td><td class="num-cell">{{ r.p1|num }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+  </div>
+</div>
+
+<script type="application/json" id="dashData">{{ {'trend': trend, 'priority': dist.priority, 'severity': dist.severity}|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script nonce="{{ csp_nonce }}">VS.page(() => VS.dashboard(VS.data('dashData')));</script>{% endblock %}

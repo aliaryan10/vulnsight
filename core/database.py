@@ -1,0 +1,134 @@
+"""
+core/database.py - SQLite connection handling and small query helpers.
+
+One connection is opened per HTTP request (stored on Flask's `g` object) and
+closed automatically when the request ends. All queries use parameter
+placeholders (?) so user input can never be interpreted as SQL (prevents SQL
+injection).
+"""
+import json
+import os
+import sqlite3
+from datetime import datetime, timezone
+
+from flask import current_app, g
+
+SCHEMA_FILE = os.path.join(os.path.dirname(__file__), "schema.sql")
+
+
+def now_iso() -> str:
+    """Current UTC time as 'YYYY-MM-DD HH:MM:SS' (the format SQLite uses)."""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def connect(path: str) -> sqlite3.Connection:
+    """Open a connection with rows returned as dict-like objects."""
+    conn = sqlite3.connect(path, timeout=30)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")       # readers never block the writer
+    conn.execute("PRAGMA cache_size = -64000")      # 64 MB page cache for 500k findings
+    conn.execute("PRAGMA temp_store = MEMORY")
+    return conn
+
+
+def get_db() -> sqlite3.Connection:
+    """Return the connection for the current request, creating it if needed."""
+    if "db" not in g:
+        g.db = connect(current_app.config["DATABASE"])
+    return g.db
+
+
+def close_db(_exc=None) -> None:
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def init_schema(conn: sqlite3.Connection) -> None:
+    """Create all tables (safe to run more than once)."""
+    with open(SCHEMA_FILE, encoding="utf-8") as fh:
+        conn.executescript(fh.read())
+    conn.commit()
+
+
+# ---- Query helpers ------------------------------------------------------------
+def query_all(sql: str, params=()) -> list[sqlite3.Row]:
+    return get_db().execute(sql, params).fetchall()
+
+
+def query_one(sql: str, params=()):
+    return get_db().execute(sql, params).fetchone()
+
+
+def scalar(sql: str, params=(), default=0):
+    row = get_db().execute(sql, params).fetchone()
+    return default if row is None or row[0] is None else row[0]
+
+
+def execute(sql: str, params=()) -> int:
+    """Run an INSERT/UPDATE/DELETE, commit, and return the new row id."""
+    db = get_db()
+    cur = db.execute(sql, params)
+    db.commit()
+    return cur.lastrowid
+
+
+# ---- Settings (key/value table) ---------------------------------------------
+def get_setting(key: str, default=None, conn=None):
+    conn = conn or get_db()
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else default
+
+
+def set_setting(key: str, value, conn=None) -> None:
+    conn = conn or get_db()
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (key, str(value)),
+    )
+    conn.commit()
+
+
+# ---- Data version + analytics cache -----------------------------------------
+# Aggregating 500,000 findings for every dashboard view would be slow, so
+# results are cached in `analytics_cache`. Any write that changes findings,
+# assets or intelligence calls bump_data_version(), which invalidates the cache.
+def data_version(conn=None) -> int:
+    return int(get_setting("data_version", 0, conn))
+
+
+def bump_data_version(conn=None) -> None:
+    conn = conn or get_db()
+    conn.execute("INSERT INTO settings (key, value) VALUES ('data_version', '1') ON CONFLICT(key) "
+                 "DO UPDATE SET value = CAST(value AS INTEGER) + 1")
+
+
+def cached(key: str, compute, conn=None):
+    """Return compute(conn) from the cache if the data has not changed since."""
+    conn = conn or get_db()
+    version = data_version(conn)
+    row = conn.execute("SELECT version, payload FROM analytics_cache WHERE key = ?", (key,)).fetchone()
+    if row and row["version"] == version:
+        return json.loads(row["payload"])
+    value = compute(conn)
+    conn.execute("INSERT OR REPLACE INTO analytics_cache (key, version, payload) VALUES (?, ?, ?)",
+                 (key, version, json.dumps(value, default=_jsonable)))
+    conn.commit()
+    return json.loads(json.dumps(value, default=_jsonable))
+
+
+def _jsonable(o):
+    if isinstance(o, sqlite3.Row):
+        return dict(o)
+    raise TypeError(type(o))
+
+
+def init_app(app) -> None:
+    """Register the teardown handler and make sure the database exists."""
+    app.teardown_appcontext(close_db)
+    os.makedirs(os.path.dirname(app.config["DATABASE"]), exist_ok=True)
+    conn = connect(app.config["DATABASE"])
+    init_schema(conn)
+    conn.close()

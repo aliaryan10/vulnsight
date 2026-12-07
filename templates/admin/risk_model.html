@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Risk Model{% endblock %}
+{% block content %}
+{{ ui.page_head('Contextual risk model', 'How every finding is scored, a live calculator that runs the real engine, and the settings administrators can tune.') }}
+
+<div class="card-x mb-3"><div class="card-head"><div><h2>Formula</h2><p class="hint">Risk = S + B + E + X + A − C, then guard-rails, bounded 0–100.</p></div></div>
+  <div class="table-wrap"><table class="table-x compact">
+    <thead><tr><th>Component</th><th>Based on</th><th class="num-cell">Max points</th><th>Factor values</th></tr></thead>
+    <tbody>
+      <tr><td><b>S</b> · Technical severity</td><td class="small">CVSS v3.1 base score / 10</td><td class="num-cell">{{ budget.severity|round(1) }}</td><td class="small text-2">CVSS 9.8 → 0.98</td></tr>
+      <tr><td><b>B</b> · Business impact</td><td class="small">max(criticality, data sensitivity) × environment</td><td class="num-cell">{{ budget.business|round(1) }}</td><td class="small text-2">Mission-critical 1.0 · Restricted 1.0 · Production 1.0 · Development 0.5 · Lab {{ ref.ENVIRONMENTS['Lab / Sandbox'] }}</td></tr>
+      <tr><td><b>E</b> · Exposure</td><td class="small">Network reachability</td><td class="num-cell">{{ budget.exposure|round(1) }}</td><td class="small text-2">{% for k, v in ref.EXPOSURE_LEVELS.items() %}{{ k }} {{ v }}{{ ' · ' if not loop.last }}{% endfor %}</td></tr>
+      <tr><td><b>X</b> · Exploitation</td><td class="small">CISA KEV, else EPSS tier, else exploit maturity</td><td class="num-cell">{{ budget.exploit|round(1) }}</td><td class="small text-2">KEV 1.0 · {% for lo, f, label in ref.EPSS_TIERS %}{{ label }} {{ f }}{{ ' · ' if not loop.last }}{% endfor %}</td></tr>
+      <tr><td><b>A</b> · Access &amp; targeting</td><td class="small">max(privilege level, owner-role targeting)</td><td class="num-cell">{{ budget.access|round(1) }}</td><td class="small text-2">Administrator 1.0 · CEO {{ ref.OWNER_ROLES['Chief Executive Officer (CEO)'] }} · Intern {{ ref.OWNER_ROLES['Intern'] }}</td></tr>
+      <tr><td><b>C</b> · Verified controls</td><td class="small">EDR, WAF (web ports), segmentation; only if verified</td><td class="num-cell">−{{ model.controls_cap|round(1) }}</td><td class="small text-2">{% for k, (label, pts, scope) in ref.CONTROLS.items() %}{{ label }} −{{ pts }}{{ ' · ' if not loop.last }}{% endfor %}</td></tr>
+    </tbody></table></div>
+  <div class="card-body-x">
+    <div class="row g-2">{% for code, text in rules.items() %}<div class="col-md-6"><div class="rule-note {{ 'cap' if code in ('R3', 'R4') }} mt-0"><b>{{ code }}</b> {{ text }}</div></div>{% endfor %}</div>
+    <div class="small text-2 mt-3">Priority bands: {% for p in ['P1', 'P2', 'P3'] %}{{ ui.priority(p) }} ≥ {{ model.bands[p]|int }} · fix within {{ model.sla[p] }} days &nbsp;{% endfor %}{{ ui.priority('P4') }} below {{ model.bands.P3|int }} · {{ model.sla.P4 }} days</div>
+  </div>
+</div>
+
+<div class="card-x mb-3"><div class="card-head"><div><h2>Same vulnerability, different owners</h2><p class="hint">A local privilege-escalation CVE (CVSS 7.8, EPSS 4%) scored on different devices, plus two contrasting cases. Click a row to load it into the calculator.</p></div></div>
+  <div class="table-wrap"><table class="table-x compact">
+    <thead><tr><th>Scenario</th><th>Owner / privilege</th><th class="num-cell">CVSS</th>{% for key, label, d in components %}<th class="num-cell small">{{ label.split(' ')[0] }}</th>{% endfor %}<th>Risk</th><th>Priority</th></tr></thead>
+    <tbody>
+    {% for s in scenarios %}
+      {% set preset = {'asset_type': s.asset.asset_type, 'owner_role': s.asset.owner_role, 'privilege_level': s.asset.privilege_level, 'criticality': s.asset.criticality, 'data_sensitivity': s.asset.data_sensitivity, 'environment': s.asset.environment, 'exposure': s.asset.exposure, 'ctl_edr': s.asset.get('ctl_edr', 'None'), 'ctl_waf': s.asset.get('ctl_waf', 'None'), 'ctl_segmentation': s.asset.get('ctl_segmentation', 'None'), 'kind': 'cve' if s.vuln.source == 'NVD' else 'syn', 'cvss': s.vuln.cvss_score, 'kev': '1' if s.vuln.get('in_kev') else '0', 'epss': s.vuln.get('epss', ''), 'maturity': s.vuln.get('exploit_maturity', 'Unknown')} %}
+      <tr data-preset="{{ preset|tojson|forceescape }}" style="cursor:pointer" title="Load into the calculator">
+        <td class="fw-semibold">{{ s.name }}</td><td class="small">{{ s.asset.owner_role }}<div class="text-3">{{ s.asset.privilege_level }} · {{ s.asset.exposure }}</div></td>
+        <td class="num-cell">{{ s.vuln.cvss_score }}</td>
+        {% for key, label, d in components %}<td class="num-cell small">{{ '%.1f'|format(s.r.components[key] or 0) }}</td>{% endfor %}
+        <td>{{ ui.risk(s.r.score, s.r.priority) }}{% if s.r.rules %}<span class="badge-x rule-badge">{{ s.r.rules|join(',') }}</span>{% endif %}</td><td>{{ ui.priority(s.r.priority) }}</td></tr>
+    {% endfor %}
+    </tbody></table></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-xl-7">
+    <div class="card-x h-100"><div class="card-head"><div><h2>Risk calculator</h2><p class="hint">Change any input; the score comes from the same Python engine that scores the 500,000 findings.</p></div></div>
+      <div class="card-body-x">
+        <form id="calcForm" class="calc-grid" data-url="{{ url_for('admin.risk_preview') }}" data-budget="{{ budget|tojson|forceescape }}" data-cap="{{ model.controls_cap }}">
+          <div class="full small-caps">Asset and owner</div>
+          {% macro sel(name, label, options, current, labels=none) %}<div><label class="form-label small" for="c_{{ name }}">{{ label }}</label><select class="form-select" id="c_{{ name }}" name="{{ name }}">{% for o in options %}<option value="{{ o }}" {{ 'selected' if o|string == current|string }}>{{ labels[o] if labels else o }}</option>{% endfor %}</select></div>{% endmacro %}
+          {{ sel('asset_type', 'Asset type', ref.ASSET_TYPES|list, 'Laptop') }}
+          {{ sel('owner_role', 'Owner role', ref.OWNER_ROLES|list, 'Employee') }}
+          {{ sel('privilege_level', 'Privilege', ref.PRIVILEGE_LEVELS|list, 'Standard') }}
+          {{ sel('criticality', 'Criticality', [4, 3, 2, 1], 2, CRITICALITY_LABELS) }}
+          {{ sel('data_sensitivity', 'Data sensitivity', ref.DATA_SENSITIVITY|list, 'Internal') }}
+          {{ sel('environment', 'Environment', ref.ENVIRONMENTS|list, 'Corporate / End-User') }}
+          {{ sel('exposure', 'Exposure', ref.EXPOSURE_LEVELS|list, 'Internal') }}
+          {{ sel('ctl_edr', 'EDR', ref.CONTROL_STATES, 'Verified') }}
+          {{ sel('ctl_waf', 'WAF', ref.CONTROL_STATES, 'None') }}
+          {{ sel('ctl_segmentation', 'Segmentation', ref.CONTROL_STATES, 'None') }}
+          <div class="full small-caps mt-2">Vulnerability</div>
+          {{ sel('kind', 'Kind', ['cve', 'syn'], 'cve', {'cve': 'Real CVE', 'syn': 'Synthetic'}) }}
+          <div><label class="form-label small" for="c_cvss">CVSS base score: <b id="cvssVal">7.8</b></label><input type="range" class="form-range" id="c_cvss" name="cvss" min="0" max="10" step="0.1" value="7.8"></div>
+          {{ sel('kev', 'In CISA KEV', ['0', '1'], '0', {'0': 'No', '1': 'Yes'}) }}
+          <div class="only-cve"><label class="form-label small" for="c_epss">EPSS (0–1, blank = none)</label><input class="form-control" id="c_epss" name="epss" type="number" min="0" max="1" step="0.001" value="0.04"></div>
+          <div class="only-syn d-none">{{ sel('maturity', 'Exploit maturity', ref.EXPLOIT_MATURITY|list, 'Unknown') }}</div>
+          <div><label class="form-label small" for="c_port">Port (0 = host-level)</label><input class="form-control" id="c_port" name="port" type="number" min="0" max="65535" value="0"></div>
+        </form>
+      </div></div>
+  </div>
+  <div class="col-xl-5">
+    <div class="card-x h-100"><div class="card-head"><h2>Result</h2></div>
+      <div class="card-body-x">
+        <div class="d-flex align-items-center gap-3 mb-3"><div class="score-ring" id="calcRing"><div class="inner"><div><div class="num" id="calcScore">–</div><div class="of">/ 100</div></div></div></div>
+          <span class="badge-x" id="calcPrio"></span></div>
+        <div id="calcBreakdown"></div>
+      </div></div>
+  </div>
+</div>
+
+<div class="card-x"><div class="card-head"><div><h2>Model settings</h2><p class="hint">{% if can('admin') %}Saving rescores all findings (takes a few seconds for 500,000).{% else %}Only administrators can change these.{% endif %}</p></div></div>
+  <form method="post" action="{{ url_for('admin.save_risk_model') }}" class="card-body-x" data-busy="Rescoring all findings…">
+    {{ ui.csrf() }}
+    <fieldset {{ 'disabled' if not can('admin') }}>
+    <div class="row g-3">
+      <div class="col-lg-5"><div class="form-section"><h3>Component points (rescaled to 100)</h3>
+        <div class="row g-2">{% for key, label, d in components if key != 'controls' %}<div class="col-6"><label class="form-label small" for="b_{{ key }}">{{ label }}</label><input class="form-control" id="b_{{ key }}" name="budget_{{ key }}" type="number" step="0.5" min="0" value="{{ model.budget[key] }}"></div>{% endfor %}
+          <div class="col-6"><label class="form-label small" for="cap">Controls cap (−)</label><input class="form-control" id="cap" name="controls_cap" type="number" step="0.5" min="0" max="30" value="{{ model.controls_cap }}"></div></div></div></div>
+      <div class="col-lg-3"><div class="form-section"><h3>Priority bands (score ≥)</h3>
+        {% for p in ['P1', 'P2', 'P3'] %}<label class="form-label small" for="band_{{ p }}">{{ p }} · {{ PRIORITY_LABELS[p] }}</label><input class="form-control mb-2" id="band_{{ p }}" name="band_{{ p }}" type="number" step="1" min="1" max="100" value="{{ model.bands[p] }}">{% endfor %}</div></div>
+      <div class="col-lg-4"><div class="form-section"><h3>SLA (days to fix)</h3>
+        <div class="row g-2">{% for p in ['P1', 'P2', 'P3', 'P4'] %}<div class="col-6"><label class="form-label small" for="sla_{{ p }}">{{ p }}</label><input class="form-control" id="sla_{{ p }}" name="sla_{{ p }}" type="number" min="1" max="365" value="{{ model.sla[p] }}"></div>{% endfor %}</div></div></div>
+    </div>
+    {% if can('admin') %}<div class="d-flex gap-2 mt-3"><button class="btn btn-primary"><i class="bi bi-check2 me-1"></i>Save and rescore</button>
+      <button class="btn btn-ghost" name="reset" value="1">Reset to defaults</button></div>{% endif %}
+    </fieldset>
+  </form>
+</div>
+{% endblock %}

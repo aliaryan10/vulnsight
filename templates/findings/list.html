@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Findings{% endblock %}
+{% block content %}
+{% set qs = request.query_string.decode() %}
+{% call ui.page_head('Findings', 'Every vulnerability found on every asset, ranked by contextual risk. Search a finding number (e.g. 93) to open it directly.') %}
+  <div class="dropdown">
+    <button class="btn btn-ghost btn-sm dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-download me-1"></i>Export</button>
+    <ul class="dropdown-menu dropdown-menu-end">
+      <li><a class="dropdown-item" href="{{ url_for('findings.export', fmt='csv') }}?{{ qs }}">CSV (current filters)</a></li>
+      <li><a class="dropdown-item" href="{{ url_for('findings.export', fmt='json') }}?{{ qs }}">JSON (current filters)</a></li>
+    </ul>
+  </div>
+{% endcall %}
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+  {% set st = filters.get('status', 'all') %}
+  {% for key, label in [('all', 'All findings'), ('active', 'Active'), ('Open', 'Open'), ('In Progress', 'In progress'), ('Fixed', 'Fixed'), ('Retest', 'Retest'), ('Closed', 'Closed')] %}
+    {% set args = dict(filters) %}{% set _ = args.update({'status': key, 'page': 1}) %}
+    <a class="chip {{ 'on' if st == key }}" href="?{{ args|urlencode }}">{{ label }}</a>
+  {% endfor %}
+  <span class="mx-1"></span>
+  {% for key, label, icon in [('kev', 'Known exploited', 'fire'), ('overdue', 'Overdue', 'alarm'), ('gaps', 'Evidence gaps', 'question-circle'), ('rules', 'Guard-rail applied', 'sign-turn-right')] %}
+    {% set args = dict(filters) %}{% set _ = args.update({key: '' if filters.get(key) == '1' else '1', 'page': 1}) %}
+    <a class="chip {{ 'on' if filters.get(key) == '1' }}" href="?{{ args|urlencode }}"><i class="bi bi-{{ icon }}"></i>{{ label }}</a>
+  {% endfor %}
+</div>
+
+<div class="card-x">
+  <form class="filter-bar" method="get">
+    {% for k in ['status', 'kev', 'overdue', 'gaps', 'rules', 'asset', 'vuln', 'assignee', 'sort'] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}
+    <input type="hidden" name="page" value="1">
+    <input class="form-control grow" type="search" name="q" value="{{ filters.get('q', '') }}" placeholder="Finding #, CVE / SYN- / SCN- ref, AST- tag, IP, CWE, host, product…">
+    {{ ui.select('priority', ['P1', 'P2', 'P3', 'P4'], filters.get('priority'), 'Any priority', PRIORITY_LABELS) }}
+    {{ ui.select('severity', ['Critical', 'High', 'Medium', 'Low', 'Info'], filters.get('severity'), 'Any CVSS severity') }}
+    {{ ui.select('exposure', REF.EXPOSURE_LEVELS, filters.get('exposure'), 'Any exposure') }}
+    {{ ui.select('device_class', REF.DEVICE_CLASSES, filters.get('device_class'), 'Any device class') }}
+    {{ ui.select('owner_role', REF.OWNER_ROLES|list, filters.get('owner_role'), 'Any owner role') }}
+    {{ ui.select('privilege', REF.PRIVILEGE_LEVELS|list, filters.get('privilege'), 'Any privilege') }}
+    {{ ui.select('function', REF.BUSINESS_FUNCTIONS, filters.get('function'), 'Any business function') }}
+    {{ ui.select('environment', REF.ENVIRONMENTS|list, filters.get('environment'), 'Any environment') }}
+    {{ ui.select('source', ['NVD', 'Synthetic', 'Scanner'], filters.get('source'), 'Any source', {'NVD': 'Real CVE (NVD)', 'Synthetic': 'Synthetic', 'Scanner': 'Scanner check'}) }}
+    <button class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Apply</button>
+    {% if filters|length %}<a class="btn btn-ghost btn-sm" href="{{ url_for('findings.index') }}">Reset</a>{% endif %}
+  </form>
+
+  {% if search_kind and search_kind != 'text' %}
+  <div class="result-note"><i class="bi bi-bullseye me-1"></i>Exact match on <b>{{ {'id': 'finding number', 'vuln': 'vulnerability reference', 'asset': 'asset tag', 'ip': 'IP address', 'cwe': 'CWE'}[search_kind] }}</b> “{{ filters.q }}”.</div>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('findings.bulk') }}">
+    {{ ui.csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+    {% if can('analyst') %}
+    <div class="bulk-bar" id="bulkBar">
+      <b><span id="bulkCount">0</span> selected</b>
+      <select class="form-select form-select-sm w-auto" name="action" id="bulkAction" aria-label="Bulk action">
+        <option value="In Progress">Mark In Progress</option><option value="Fixed">Mark Fixed (needs verification)</option>
+        <option value="Retest">Send to Retest</option><option value="Open">Re-open</option><option value="assign">Assign to team…</option>
+      </select>
+      <select class="form-select form-select-sm w-auto d-none" name="assigned_to" id="bulkAssignee" aria-label="Team">
+        <option value="">Unassigned</option>{% for t in teams %}<option>{{ t }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-primary btn-sm">Apply</button>
+    </div>
+    {% endif %}
+    <div class="table-wrap">
+      <table class="table-x">
+        <thead><tr>
+          {% if can('analyst') %}<th style="width:30px"><input class="form-check-input" type="checkbox" id="selectAll" aria-label="Select all"></th>{% endif %}
+          <th>{{ ui.sort_link('ID', 'id', filters) }}</th>
+          <th>Vulnerability</th><th>Asset &amp; owner</th>
+          <th>{{ ui.sort_link('CVSS', 'cvss', filters) }}</th>
+          <th>{{ ui.sort_link('Risk', 'risk', filters, 'risk') }}</th>
+          <th>Priority</th><th>Status</th>
+          <th>{{ ui.sort_link('Due', 'due', filters) }}</th>
+        </tr></thead>
+        <tbody>
+        {% for f in findings %}
+          <tr data-href="{{ url_for('findings.detail', finding_id=f.id) }}">
+            {% if can('analyst') %}<td><input class="form-check-input row-check" type="checkbox" name="ids" value="{{ f.id }}" aria-label="Select {{ f.id|fref }}"></td>{% endif %}
+            <td class="mono small text-2">{{ f.id|fref }}</td>
+            <td class="title-cell"><span class="t">{{ f.title }}</span>
+              <span class="s"><span class="mono">{{ f.vuln_ref }}</span>{% if f.port %} · port {{ f.port }}{% endif %} {{ ui.kev(f.is_kev) }}
+                {% if f.rules %}<span class="badge-x rule-badge" title="Guard-rail rule applied">{{ f.rules }}</span>{% endif %}
+                {% if f.gaps %}<span class="badge-x gap-badge" title="{{ f.gaps }} evidence gap(s)"><i class="bi bi-question-circle"></i>{{ f.gaps }}</span>{% endif %}</span></td>
+            <td class="small"><div class="fw-semibold">{{ f.hostname }}</div><div class="text-3">{{ f.owner_role }} · {{ f.exposure }}</div></td>
+            <td>{{ ui.sev_from_cvss(f.cvss_score) }}</td>
+            <td>{{ ui.risk(f.risk_score, f.priority) }}</td>
+            <td>{{ ui.priority(f.priority) }}</td>
+            <td>{{ ui.status(f.status) }}{% if f.assigned_to %}<div class="small text-3 mt-1">{{ f.assigned_to }}</div>{% endif %}</td>
+            <td class="small">{{ ui.due(f.due_date, f.status) }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="9">{{ ui.empty('No findings match these filters.', 'search') }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </form>
+  {{ ui.pager(pager, filters) }}
+</div>
+{% endblock %}

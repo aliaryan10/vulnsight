@@ -1,0 +1,86 @@
+"""routes/imports.py - FR1 Vulnerability data collection & integration (file import)."""
+import os
+
+from flask import (Blueprint, abort, current_app, flash, g, redirect, render_template, request,
+                   send_from_directory, url_for)
+from werkzeug.utils import secure_filename
+
+from core.database import get_db
+from core.enrichment import enrich_nvd
+from core.importer import ImportErrorInvalid, run_import
+from core.security import audit, login_required, role_required
+
+bp = Blueprint("imports", __name__, url_prefix="/import")
+
+TEMPLATES = {   # downloadable example files (live in data/samples)
+    "findings": "findings_template.csv",
+    "assets": "assets_template.csv",
+    "rescan": "rescan_sample.csv",
+    "nmap": "nmap_lab_discovery.xml",
+    "openvas": "openvas_lab_report.xml",
+}
+
+
+@bp.route("/")
+@login_required
+def index():
+    scans = get_db().execute("SELECT * FROM scans ORDER BY imported_at DESC, id DESC LIMIT 30").fetchall()
+    return render_template("imports/index.html", scans=scans, templates=TEMPLATES)
+
+
+@bp.route("/", methods=["POST"])
+@role_required("analyst")
+def upload():
+    file = request.files.get("file")
+    if not file or not file.filename:
+        flash("Choose a file to import.", "danger")
+        return redirect(url_for("imports.index"))
+    filename = secure_filename(file.filename)
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if ext not in current_app.config["ALLOWED_IMPORT_EXTENSIONS"]:
+        flash("Only CSV, JSON and XML files are accepted.", "danger")
+        return redirect(url_for("imports.index"))
+
+    scan_type = request.form.get("scan_type", "import")
+    if scan_type not in ("baseline", "import", "rescan"):
+        scan_type = "import"
+    conn = get_db()
+    try:
+        stats = run_import(conn, filename, file.read(), g.user["username"], scan_type,
+                           request.form.get("scan_name", "").strip() or None)
+    except ImportErrorInvalid as exc:
+        flash(f"Import failed: {exc}", "danger")
+        return redirect(url_for("imports.index"))
+    except Exception as exc:  # malformed XML etc.
+        current_app.logger.exception("Import failed")
+        flash(f"Import failed: the file could not be parsed ({exc.__class__.__name__}).", "danger")
+        return redirect(url_for("imports.index"))
+
+    # New CVEs are enriched from the offline NVD snapshot straight away; the
+    # live NVD API can be queried later from the Threat Intelligence page.
+    if stats["vulns_new"]:
+        enrich_nvd(conn, current_app.config, online=False, limit=500)
+    audit("IMPORT", f"{filename}: {stats['new']} new, {stats['updated']} updated, "
+                    f"{stats['closed']} closed, {stats['reopened']} reopened")
+    msg = (f"{stats['source']} import complete: {stats['total']} findings processed "
+           f"({stats['new']} new, {stats['updated']} updated, {stats['vulns_new']} new vulnerabilities)")
+    if stats["source"] == "Nmap":
+        msg = f"Nmap discovery imported: {stats['assets_new']} new assets, {stats['services']} services"
+    elif not stats["total"] and stats.get("assets_total"):
+        msg = (f"Asset inventory imported: {stats['assets_total']} assets processed "
+               f"({stats['assets_new']} new); their findings were rescored")
+    if scan_type == "rescan":
+        msg += f". Reassessment: {stats['closed']} verified fixed, {stats['reopened']} still vulnerable"
+    flash(msg + ".", "success")
+    for err in stats["errors"][:5]:
+        flash(err, "warning")
+    return redirect(url_for("imports.index"))
+
+
+@bp.route("/template/<name>")
+@login_required
+def template(name):
+    if name not in TEMPLATES:
+        abort(404)
+    return send_from_directory(os.path.join(current_app.config["DATA_DIR"], "samples"), TEMPLATES[name],
+                               as_attachment=True)

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · {{ APP_NAME }}</title>
+  {# Apply the saved theme and sidebar state before the page paints (no flash) #}
+  <script nonce="{{ csp_nonce }}">
+    (function () {
+      var t = localStorage.getItem('vs-theme') || 'light';
+      document.documentElement.setAttribute('data-bs-theme', t);
+      if (localStorage.getItem('vs-sidebar') === 'collapsed') document.documentElement.classList.add('pre-collapsed');
+    })();
+  </script>
+  <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+  {# Third-party libraries are served locally (static/vendor) so the system also works offline #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<script nonce="{{ csp_nonce }}">if (document.documentElement.classList.contains('pre-collapsed')) document.body.classList.add('sb-collapsed');</script>
+{% if g.user %}
+{% set ep = request.endpoint or '' %}
+{% macro nav(endpoint_prefix, url, icon, label, exact=false, count=none, warn=false) -%}
+  {% set active = (ep == endpoint_prefix) if exact else ep.startswith(endpoint_prefix) %}
+  <a class="side-link {{ 'active' if active }}" href="{{ url }}" title="{{ label }}" data-bs-placement="right">
+    <i class="bi bi-{{ icon }}"></i><span>{{ label }}</span>
+    {% if count %}<em class="count {{ 'warn' if warn }}" title="{{ count }}">{{ '{:,}'.format(count) if count < 100000 else '99k+' }}</em>{% endif %}
+  </a>
+{%- endmacro %}
+<div class="app">
+  {# ---------------- Sidebar navigation (collapsible) ---------------- #}
+  <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+    <a class="brand" href="{{ url_for('dashboard.index') }}">
+      <div class="brand-mark"><i class="bi bi-shield-lock-fill"></i></div>
+      <div><div class="brand-name">{{ APP_NAME }}</div><div class="brand-tag">{{ APP_TAGLINE }}</div></div>
+    </a>
+    <nav class="nav-section">
+      <div class="nav-label">Overview</div>
+      {{ nav('dashboard.index', url_for('dashboard.index'), 'grid-1x2', 'Dashboard', exact=true) }}
+      {{ nav('reports.', url_for('reports.index'), 'graph-up-arrow', 'Reports & Evaluation') }}
+    </nav>
+    <nav class="nav-section">
+      <div class="nav-label">Vulnerability Management</div>
+      {{ nav('findings.', url_for('findings.index'), 'bug', 'Findings', count=nav_counts.p1) }}
+      {{ nav('vulns.', url_for('vulns.index'), 'journal-code', 'Vulnerabilities') }}
+      {{ nav('assets.', url_for('assets.index'), 'hdd-network', 'Assets') }}
+      {{ nav('remediation.board', url_for('remediation.board'), 'kanban', 'Remediation', exact=true) }}
+      {{ nav('remediation.reassessment', url_for('remediation.reassessment'), 'patch-check', 'Reassessment', exact=true, count=nav_counts.verify, warn=true) }}
+    </nav>
+    <nav class="nav-section">
+      <div class="nav-label">Data &amp; Intelligence</div>
+      {{ nav('imports.', url_for('imports.index'), 'cloud-arrow-up', 'Import Center') }}
+      {{ nav('intel.', url_for('intel.index'), 'broadcast-pin', 'Threat Intelligence') }}
+      {{ nav('admin.risk_model', url_for('admin.risk_model'), 'sliders', 'Risk Model', exact=true) }}
+    </nav>
+    {% if can('admin') %}
+    <nav class="nav-section">
+      <div class="nav-label">Administration</div>
+      {{ nav('admin.users', url_for('admin.users'), 'people', 'Users', exact=true, count=nav_counts.pending_users, warn=true) }}
+      {{ nav('admin.audit_log', url_for('admin.audit_log'), 'journal-text', 'Audit Log', exact=true) }}
+    </nav>
+    {% endif %}
+    <div class="sidebar-foot"><span class="status-dot"></span>Synthetic research dataset<br><span class="text-3">VulnSight 2.0</span></div>
+  </aside>
+
+  <div class="main">
+    {# ---------------- Top bar: menu, search, theme, account ---------------- #}
+    <header class="topbar">
+      <button class="icon-btn" id="sidebarToggle" type="button" aria-label="Collapse or expand the menu" title="Collapse / expand menu"><i class="bi bi-layout-sidebar"></i></button>
+      <form class="search" action="{{ url_for('dashboard.search') }}" method="get" role="search">
+        <i class="bi bi-search"></i>
+        <input class="form-control" type="search" name="q" id="globalSearch" placeholder="Search finding #, CVE, SYN-, AST-, host or IP…" autocomplete="off" aria-label="Search">
+        <kbd>/</kbd>
+      </form>
+      <div class="ms-auto d-flex align-items-center gap-2">
+        {% if can('analyst') %}
+        <a class="btn btn-primary btn-sm d-none d-lg-inline-flex align-items-center gap-1" href="{{ url_for('imports.index') }}"><i class="bi bi-upload"></i>Import scan</a>
+        {% endif %}
+        <button class="icon-btn" id="themeToggle" type="button" title="Switch light / dark theme" aria-label="Switch theme">
+          <i class="bi bi-moon-stars theme-light-only"></i><i class="bi bi-sun theme-dark-only"></i>
+        </button>
+        <div class="dropdown">
+          <button class="user-chip dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+            <span class="avatar">{{ g.user.full_name[:1] }}{{ (g.user.full_name.split(' ')[-1])[:1] }}</span>
+            <span class="d-none d-sm-block text-start lh-sm"><span class="d-block small fw-semibold">{{ g.user.full_name }}</span><span class="role-pill">{{ g.user.role }}</span></span>
+          </button>
+          <ul class="dropdown-menu dropdown-menu-end">
+            <li><span class="dropdown-item-text small text-3">Signed in as <b>{{ g.user.username }}</b></span></li>
+            <li><a class="dropdown-item" href="{{ url_for('findings.index', assignee='__none__', status='active') }}"><i class="bi bi-inbox me-2"></i>Unassigned findings</a></li>
+            {% if can('admin') %}<li><a class="dropdown-item" href="{{ url_for('admin.users') }}"><i class="bi bi-people me-2"></i>Manage users</a></li>{% endif %}
+            <li><button class="dropdown-item" type="button" data-theme-toggle><i class="bi bi-circle-half me-2"></i>Toggle dark mode</button></li>
+            <li><hr class="dropdown-divider"></li>
+            <li><form method="post" action="{{ url_for('auth.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="dropdown-item"><i class="bi bi-box-arrow-right me-2"></i>Sign out</button></form></li>
+          </ul>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% else %}
+  {% block public %}{% endblock %}
+{% endif %}
+
+{# ---------------- Flash messages ---------------- #}
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div class="flash-stack">
+    {% for cat, msg in messages %}
+    <div class="alert alert-{{ cat }} alert-dismissible fade show" role="alert">{{ msg }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endwith %}
+
+<script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,226 @@
+"""
+app.py - VulnSight entry point (Flask application factory).
+
+Run the web application:
+    python app.py                    -> http://127.0.0.1:5000
+
+Command-line tools (flask --app app <command>):
+    init-db       create an empty database with default users and settings
+    seed-demo     regenerate the dataset (10k assets, 5k vulns, 500k findings) and build the database
+    create-user   add a user account
+    recalc        recalculate every risk score
+    sync-intel    refresh CISA KEV, FIRST EPSS and pending NVD records (live, with offline fallback)
+"""
+import os
+from datetime import datetime, timezone
+
+import click
+from flask import Flask, g, render_template
+
+from config import Config
+from core import database, security
+from core import reference as ref
+from core.risk_engine import CRITICALITY_LABELS, PRIORITY_LABELS, Model, save_model
+
+DEFAULT_USERS = [
+    # username, full name, password, role  (change these after first login!)
+    ("admin", "System Administrator", "Admin@123", "admin"),
+    ("analyst", "Security Analyst", "Analyst@123", "analyst"),
+    ("viewer", "Read-only Auditor", "Viewer@123", "viewer"),
+]
+DEMO_ANALYSTS = [("m.haddad", "Maya Haddad"), ("s.costa", "Samuel Costa"), ("r.novak", "Rania Novak"),
+                 ("l.okafor", "Leo Okafor")]
+
+
+def create_app(config_object=Config, **overrides) -> Flask:
+    app = Flask(__name__, instance_relative_config=False)
+    app.config.from_object(config_object)
+    app.config.update(overrides)
+
+    database.init_app(app)
+    security.init_app(app)
+    register_blueprints(app)
+    register_template_helpers(app)
+    register_error_handlers(app)
+    register_cli(app)
+    return app
+
+
+def register_blueprints(app: Flask) -> None:
+    from routes.admin import bp as admin_bp
+    from routes.assets import bp as assets_bp
+    from routes.auth import bp as auth_bp
+    from routes.dashboard import bp as dashboard_bp
+    from routes.findings import bp as findings_bp
+    from routes.imports import bp as imports_bp
+    from routes.intel import bp as intel_bp
+    from routes.remediation import bp as remediation_bp
+    from routes.reports import bp as reports_bp
+    from routes.vulnerabilities import bp as vulns_bp
+
+    for bp in (auth_bp, dashboard_bp, assets_bp, findings_bp, vulns_bp, remediation_bp,
+               imports_bp, intel_bp, reports_bp, admin_bp):
+        app.register_blueprint(bp)
+
+
+def register_template_helpers(app: Flask) -> None:
+    @app.context_processor
+    def inject_globals():
+        return {
+            "APP_NAME": app.config["APP_NAME"],
+            "APP_TAGLINE": app.config["APP_TAGLINE"],
+            "CRITICALITY_LABELS": CRITICALITY_LABELS,
+            "PRIORITY_LABELS": PRIORITY_LABELS,
+            "REF": ref,
+            "csp_nonce": g.get("csp_nonce", ""),
+            "today": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            "nav_counts": nav_counts() if g.get("user") else {},
+        }
+
+    def nav_counts():
+        """Small counters shown in the sidebar (cached until the data changes)."""
+        def compute(db):
+            return {
+                "p1": db.execute("SELECT COUNT(*) FROM findings WHERE priority = 'P1' AND status != 'Closed'").fetchone()[0],
+                "verify": db.execute("SELECT COUNT(*) FROM findings WHERE status IN ('Fixed', 'Retest')").fetchone()[0],
+                "pending_users": db.execute("SELECT COUNT(*) FROM users WHERE status = 'pending'").fetchone()[0],
+            }
+        return database.cached("nav", compute)
+
+    @app.template_filter("date")
+    def format_date(value, fmt="%d %b %Y"):
+        if not value:
+            return "—"
+        try:
+            return datetime.fromisoformat(str(value)[:19]).strftime(fmt)
+        except ValueError:
+            return value
+
+    @app.template_filter("datetime")
+    def format_datetime(value):
+        return format_date(value, "%d %b %Y, %H:%M")
+
+    @app.template_filter("slug")
+    def slug(value):
+        return "".join(c if c.isalnum() else "-" for c in str(value or "").lower()).strip("-")
+
+    @app.template_filter("fref")
+    def finding_ref(value):
+        """Display reference of a finding: 93 -> VLN-000093."""
+        return f"VLN-{int(value):06d}"
+
+    @app.template_filter("num")
+    def number(value, digits=0):
+        try:
+            return f"{float(value):,.{digits}f}"
+        except (TypeError, ValueError):
+            return "—"
+
+    @app.template_filter("prio")
+    def prio(score):
+        """Priority band for a score (used to colour asset max-risk bars)."""
+        from core.risk_engine import DEFAULT_BANDS, score_to_priority
+        return score_to_priority(float(score or 0), DEFAULT_BANDS)
+
+
+def register_error_handlers(app: Flask) -> None:
+    for code, title, text in [
+        (400, "Bad request", "The request could not be processed."),
+        (403, "Access denied", "Your role does not allow this action."),
+        (404, "Not found", "The page or record you requested does not exist."),
+        (413, "File too large", "Uploads are limited to 16 MB."),
+        (500, "Server error", "Something went wrong. The error has been logged."),
+    ]:
+        def handler(_err, code=code, title=title, text=text):
+            return render_template("errors/error.html", code=code, title=title, text=text), code
+        app.register_error_handler(code, handler)
+
+
+# ---- CLI ----------------------------------------------------------------------
+def bootstrap(conn) -> None:
+    """Default users and risk-model settings (only inserted if missing)."""
+    for username, name, password, role in DEFAULT_USERS:
+        if not conn.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
+            security.create_user(conn, username, name, password, role)
+    for username, name in DEMO_ANALYSTS:
+        if not conn.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
+            security.create_user(conn, username, name, "Analyst@123", "analyst")
+    if not conn.execute("SELECT 1 FROM settings WHERE key = 'budget_severity'").fetchone():
+        save_model(conn, Model())
+    conn.commit()
+
+
+def register_cli(app: Flask) -> None:
+    @app.cli.command("init-db")
+    @click.option("--reset", is_flag=True, help="Delete the existing database first.")
+    def init_db(reset):
+        path = app.config["DATABASE"]
+        if reset and os.path.exists(path):
+            os.remove(path)
+        conn = database.connect(path)
+        database.init_schema(conn)
+        bootstrap(conn)
+        conn.close()
+        click.echo(f"Database ready: {path}")
+
+    @app.cli.command("seed-demo")
+    def seed_demo():
+        """Regenerate the synthetic dataset (dates relative to today) and load it."""
+        from scripts import generate_dataset
+        from scripts.seed_demo import seed
+        click.echo("Generating dataset (10,000 assets, 5,000 vulnerabilities, 500,000 findings)...")
+        generate_dataset.main()
+        path = app.config["DATABASE"]
+        for suffix in ("", "-wal", "-shm"):
+            if os.path.exists(path + suffix):
+                os.remove(path + suffix)
+        click.echo("Building the database and simulating a year of remediation (about a minute)...")
+        conn = database.connect(path)
+        database.init_schema(conn)
+        bootstrap(conn)
+        summary = seed(conn, app.config)
+        conn.close()
+        click.echo(summary)
+
+    @app.cli.command("create-user")
+    @click.argument("username")
+    @click.option("--name", default="New User")
+    @click.option("--role", type=click.Choice(["admin", "analyst", "viewer"]), default="analyst")
+    @click.password_option()
+    def create_user_cmd(username, name, role, password):
+        conn = database.connect(app.config["DATABASE"])
+        security.create_user(conn, username, name, password, role)
+        conn.close()
+        click.echo(f"User '{username}' created with role {role}.")
+
+    @app.cli.command("recalc")
+    def recalc():
+        from core.risk_engine import recalculate_all
+        conn = database.connect(app.config["DATABASE"])
+        n = recalculate_all(conn)
+        database.bump_data_version(conn)
+        conn.commit()
+        click.echo(f"Rescored {n:,} findings.")
+        conn.close()
+
+    @app.cli.command("sync-intel")
+    @click.option("--offline", is_flag=True, help="Use the snapshots in /data only.")
+    def sync_intel(offline):
+        from core.enrichment import enrich_nvd, refresh_epss, sync_kev
+        conn = database.connect(app.config["DATABASE"])
+        click.echo(f"KEV : {sync_kev(conn, app.config, online=not offline)}")
+        click.echo(f"EPSS: {refresh_epss(conn, app.config, online=not offline)}")
+        click.echo(f"NVD : {enrich_nvd(conn, app.config, online=not offline, limit=50)}")
+        conn.close()
+
+
+app = create_app()
+
+if __name__ == "__main__":
+    # Make sure defaults exist so the app is usable on first start
+    with app.app_context():
+        c = database.connect(app.config["DATABASE"])
+        bootstrap(c)
+        c.close()
+    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", 5000)),
+            debug=os.environ.get("FLASK_DEBUG") == "1")

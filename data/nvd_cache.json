@@ -1,0 +1,314 @@
+{
+  "CVE-2021-44228": {
+    "description": "Apache Log4j2 JNDI Remote Code Execution (Log4Shell).",
+    "cvss_score": 10.0,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-917",
+    "published": "2021-12-10"
+  },
+  "CVE-2017-5638": {
+    "description": "Apache Struts 2 Jakarta Multipart Parser RCE.",
+    "cvss_score": 10.0,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-20",
+    "published": "2017-03-11"
+  },
+  "CVE-2022-22965": {
+    "description": "Spring Framework Data Binding RCE (Spring4Shell).",
+    "cvss_score": 9.8,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-94",
+    "published": "2022-04-01"
+  },
+  "CVE-2022-26134": {
+    "description": "Atlassian Confluence OGNL Injection RCE.",
+    "cvss_score": 9.8,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-917",
+    "published": "2022-06-03"
+  },
+  "CVE-2021-41773": {
+    "description": "Apache HTTP Server 2.4.49 Path Traversal.",
+    "cvss_score": 7.5,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+    "severity": "High",
+    "cwe": "CWE-22",
+    "published": "2021-10-05"
+  },
+  "CVE-2021-42013": {
+    "description": "Apache HTTP Server 2.4.50 Path Traversal and RCE.",
+    "cvss_score": 9.8,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-22",
+    "published": "2021-10-07"
+  },
+  "CVE-2023-25690": {
+    "description": "Apache HTTP Server mod_proxy HTTP Request Smuggling.",
+    "cvss_score": 9.8,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-444",
+    "published": "2023-03-07"
+  },
+  "CVE-2007-6750": {
+    "description": "Apache HTTP Server Slowloris Denial of Service.",
+    "cvss_score": 7.5,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+    "severity": "High",
+    "cwe": "CWE-400",
+    "published": "2007-12-27"
+  },
+  "CVE-2021-23017": {
+    "description": "nginx DNS Resolver Off-by-One Heap Write.",
+    "cvss_score": 7.7,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:L/A:H",
+    "severity": "High",
+    "cwe": "CWE-193",
+    "published": "2021-06-01"
+  },
+  "CVE-2023-44487": {
+    "description": "HTTP/2 Rapid Reset Denial of Service.",
+    "cvss_score": 7.5,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+    "severity": "High",
+    "cwe": "CWE-400",
+    "published": "2023-10-10"
+  },
+  "CVE-2024-3400": {
+    "description": "PAN-OS GlobalProtect Command Injection.",
+    "cvss_score": 10.0,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-77",
+    "published": "2024-04-12"
+  },
+  "CVE-2018-13379": {
+    "description": "Fortinet FortiOS SSL-VPN Path Traversal.",
+    "cvss_score": 9.8,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-22",
+    "published": "2019-06-04"
+  },
+  "CVE-2019-19781": {
+    "description": "Citrix ADC and Gateway Directory Traversal RCE.",
+    "cvss_score": 9.8,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-22",
+    "published": "2019-12-27"
+  },
+  "CVE-2023-20198": {
+    "description": "Cisco IOS XE Web UI Privilege Escalation.",
+    "cvss_score": 10.0,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-420",
+    "published": "2023-10-16"
+  },
+  "CVE-2021-26855": {
+    "description": "Microsoft Exchange Server SSRF (ProxyLogon).",
+    "cvss_score": 9.8,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-918",
+    "published": "2021-03-03"
+  },
+  "CVE-2023-34362": {
+    "description": "MOVEit Transfer SQL Injection.",
+    "cvss_score": 9.8,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-89",
+    "published": "2023-06-02"
+  },
+  "CVE-2019-0708": {
+    "description": "Microsoft RDP Remote Code Execution (BlueKeep).",
+    "cvss_score": 9.8,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-416",
+    "published": "2019-05-16"
+  },
+  "CVE-2017-0144": {
+    "description": "Microsoft SMBv1 Remote Code Execution (EternalBlue).",
+    "cvss_score": 8.1,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "High",
+    "cwe": "CWE-20",
+    "published": "2017-03-17"
+  },
+  "CVE-2020-0796": {
+    "description": "Microsoft SMBv3 Compression RCE (SMBGhost).",
+    "cvss_score": 10.0,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-119",
+    "published": "2020-03-12"
+  },
+  "CVE-2020-1472": {
+    "description": "Netlogon Elevation of Privilege (Zerologon).",
+    "cvss_score": 10.0,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-330",
+    "published": "2020-08-17"
+  },
+  "CVE-2021-34527": {
+    "description": "Windows Print Spooler RCE (PrintNightmare).",
+    "cvss_score": 8.8,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "High",
+    "cwe": "CWE-269",
+    "published": "2021-07-02"
+  },
+  "CVE-2014-0160": {
+    "description": "OpenSSL Heartbeat Information Disclosure (Heartbleed).",
+    "cvss_score": 7.5,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+    "severity": "High",
+    "cwe": "CWE-125",
+    "published": "2014-04-07"
+  },
+  "CVE-2024-6387": {
+    "description": "OpenSSH Signal Handler Race Condition RCE (regreSSHion).",
+    "cvss_score": 8.1,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "High",
+    "cwe": "CWE-364",
+    "published": "2024-07-01"
+  },
+  "CVE-2023-38408": {
+    "description": "OpenSSH ssh-agent PKCS#11 Remote Code Execution.",
+    "cvss_score": 9.8,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-428",
+    "published": "2023-07-20"
+  },
+  "CVE-2023-48795": {
+    "description": "SSH Prefix Truncation Attack (Terrapin).",
+    "cvss_score": 5.9,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N",
+    "severity": "Medium",
+    "cwe": "CWE-354",
+    "published": "2023-12-18"
+  },
+  "CVE-2018-15473": {
+    "description": "OpenSSH Username Enumeration.",
+    "cvss_score": 5.3,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
+    "severity": "Medium",
+    "cwe": "CWE-362",
+    "published": "2018-08-17"
+  },
+  "CVE-2021-4034": {
+    "description": "Polkit pkexec Local Privilege Escalation (PwnKit).",
+    "cvss_score": 7.8,
+    "cvss_vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "High",
+    "cwe": "CWE-787",
+    "published": "2022-01-28"
+  },
+  "CVE-2021-3156": {
+    "description": "Sudo Heap-Based Buffer Overflow (Baron Samedit).",
+    "cvss_score": 7.8,
+    "cvss_vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "High",
+    "cwe": "CWE-193",
+    "published": "2021-01-26"
+  },
+  "CVE-2022-0847": {
+    "description": "Linux Kernel Privilege Escalation (Dirty Pipe).",
+    "cvss_score": 7.8,
+    "cvss_vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "High",
+    "cwe": "CWE-665",
+    "published": "2022-03-10"
+  },
+  "CVE-2016-5195": {
+    "description": "Linux Kernel Race Condition Privilege Escalation (Dirty COW).",
+    "cvss_score": 7.8,
+    "cvss_vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "High",
+    "cwe": "CWE-362",
+    "published": "2016-11-10"
+  },
+  "CVE-2022-0778": {
+    "description": "OpenSSL BN_mod_sqrt Infinite Loop Denial of Service.",
+    "cvss_score": 7.5,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+    "severity": "High",
+    "cwe": "CWE-835",
+    "published": "2022-03-15"
+  },
+  "CVE-2022-1292": {
+    "description": "OpenSSL c_rehash Script Command Injection.",
+    "cvss_score": 9.8,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-78",
+    "published": "2022-05-03"
+  },
+  "CVE-2022-2068": {
+    "description": "OpenSSL c_rehash Additional Command Injection.",
+    "cvss_score": 9.8,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-78",
+    "published": "2022-06-21"
+  },
+  "CVE-2016-2183": {
+    "description": "SSL/TLS 64-bit Block Cipher Birthday Attack (SWEET32).",
+    "cvss_score": 7.5,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+    "severity": "High",
+    "cwe": "CWE-200",
+    "published": "2016-09-01"
+  },
+  "CVE-2015-4000": {
+    "description": "SSL/TLS DHE Export Downgrade (Logjam).",
+    "cvss_score": 3.7,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:L/A:N",
+    "severity": "Low",
+    "cwe": "CWE-310",
+    "published": "2015-05-21"
+  },
+  "CVE-2016-0800": {
+    "description": "SSLv2 Cross-Protocol Attack (DROWN).",
+    "cvss_score": 5.9,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N",
+    "severity": "Medium",
+    "cwe": "CWE-310",
+    "published": "2016-03-01"
+  },
+  "CVE-2020-11022": {
+    "description": "jQuery < 3.5.0 Cross-Site Scripting.",
+    "cvss_score": 6.1,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+    "severity": "Medium",
+    "cwe": "CWE-79",
+    "published": "2020-04-29"
+  },
+  "CVE-2019-11358": {
+    "description": "jQuery < 3.4.0 Prototype Pollution.",
+    "cvss_score": 6.1,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+    "severity": "Medium",
+    "cwe": "CWE-1321",
+    "published": "2019-04-20"
+  },
+  "CVE-2022-37434": {
+    "description": "zlib inflateGetHeader Heap Buffer Overflow.",
+    "cvss_score": 9.8,
+    "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "severity": "Critical",
+    "cwe": "CWE-787",
+    "published": "2022-08-05"
+  }
+}

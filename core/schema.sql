@@ -1,0 +1,262 @@
+-- =============================================================================
+-- VulnSight database schema (SQLite)
+--
+--   users ─┐                         ┌─ kev_catalog (CISA KEV feed)
+--          │                         │
+--   assets ──< findings >── vulnerabilities
+--     │          │   │
+--  services      │   └──< remediation_history
+--                │   └──< reassessments >── scans
+--                └── scans
+--   settings · analytics_cache · audit_log
+--
+-- A FINDING is one vulnerability detected on one asset (and port).
+-- Vulnerability facts (CVSS, EPSS, KEV...) live once in `vulnerabilities`;
+-- business context (owner, privilege, sensitivity...) lives once in `assets`.
+-- =============================================================================
+PRAGMA foreign_keys = ON;
+
+-- Users who can sign in. Passwords are stored only as salted hashes.
+-- Self-registered accounts start as 'pending' until an admin approves them.
+CREATE TABLE IF NOT EXISTS users (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    username      TEXT    NOT NULL UNIQUE,
+    full_name     TEXT    NOT NULL,
+    email         TEXT,
+    password_hash TEXT    NOT NULL,
+    role          TEXT    NOT NULL DEFAULT 'viewer' CHECK (role IN ('admin', 'analyst', 'viewer')),
+    status        TEXT    NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'pending', 'disabled')),
+    last_login    TEXT,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Assets: devices and systems with their business context.
+-- The f_* / ded_* columns cache the asset's risk factors (see risk_engine.py)
+-- and open_findings / risk_total are kept up to date for fast list pages.
+CREATE TABLE IF NOT EXISTS assets (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    asset_tag          TEXT    NOT NULL UNIQUE,              -- AST-00001
+    hostname           TEXT    NOT NULL,
+    ip_address         TEXT,
+    asset_type         TEXT    NOT NULL,                     -- 29 types (reference.py)
+    device_class       TEXT    NOT NULL,                     -- Endpoint, Server, Network...
+    operating_system   TEXT,
+    site               TEXT,
+    owner_name         TEXT,
+    owner_role         TEXT    NOT NULL DEFAULT 'Employee',  -- who uses / owns it (mentor feedback)
+    privilege_level    TEXT    NOT NULL DEFAULT 'Standard' CHECK (privilege_level IN ('Standard', 'Elevated', 'Administrator')),
+    business_function  TEXT,
+    environment        TEXT    NOT NULL DEFAULT 'Production',
+    criticality        INTEGER NOT NULL DEFAULT 2 CHECK (criticality BETWEEN 1 AND 4),
+    data_sensitivity   TEXT    NOT NULL DEFAULT 'Internal' CHECK (data_sensitivity IN ('Public', 'Internal', 'Confidential', 'Restricted')),
+    exposure           TEXT    NOT NULL DEFAULT 'Internal' CHECK (exposure IN ('Internet-facing', 'DMZ', 'Internal', 'Isolated')),
+    ctl_edr            TEXT    NOT NULL DEFAULT 'None' CHECK (ctl_edr IN ('None', 'Claimed', 'Verified')),
+    ctl_waf            TEXT    NOT NULL DEFAULT 'None' CHECK (ctl_waf IN ('None', 'Claimed', 'Verified')),
+    ctl_segmentation   TEXT    NOT NULL DEFAULT 'None' CHECK (ctl_segmentation IN ('None', 'Claimed', 'Verified')),
+    description        TEXT,
+    -- cached risk factors
+    f_business         REAL    NOT NULL DEFAULT 0,
+    f_exposure         REAL    NOT NULL DEFAULT 0,
+    f_access           REAL    NOT NULL DEFAULT 0,
+    ded_base           REAL    NOT NULL DEFAULT 0,
+    ded_web            REAL    NOT NULL DEFAULT 0,
+    gaps               INTEGER NOT NULL DEFAULT 0,
+    -- cached statistics
+    open_findings      INTEGER NOT NULL DEFAULT 0,
+    p1_findings        INTEGER NOT NULL DEFAULT 0,
+    risk_total         REAL    NOT NULL DEFAULT 0,
+    max_risk           REAL    NOT NULL DEFAULT 0,
+    last_scanned       TEXT,
+    created_at         TEXT    NOT NULL DEFAULT (datetime('now')),
+    updated_at         TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_assets_risk     ON assets(risk_total DESC);
+CREATE INDEX IF NOT EXISTS idx_assets_hostname ON assets(hostname);
+CREATE INDEX IF NOT EXISTS idx_assets_ip       ON assets(ip_address);
+
+-- Network services discovered on an asset (Nmap discovery data).
+CREATE TABLE IF NOT EXISTS services (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    asset_id      INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+    port          INTEGER NOT NULL,
+    protocol      TEXT    NOT NULL DEFAULT 'tcp',
+    service       TEXT,
+    product       TEXT,
+    version       TEXT,
+    state         TEXT    NOT NULL DEFAULT 'open',
+    discovered_at TEXT    NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (asset_id, port, protocol)
+);
+
+-- Vulnerability catalogue: real CVEs (enriched from NVD, EPSS and CISA KEV)
+-- and synthetic vulnerabilities (fictional products, for research).
+CREATE TABLE IF NOT EXISTS vulnerabilities (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    vuln_ref         TEXT    NOT NULL UNIQUE,         -- CVE-2026-12345 or SYN-2026-00001
+    source           TEXT    NOT NULL DEFAULT 'Synthetic' CHECK (source IN ('NVD', 'Synthetic', 'Scanner')),
+    cve_id           TEXT    UNIQUE,                  -- only for real CVEs
+    title            TEXT    NOT NULL,
+    description      TEXT,
+    solution         TEXT,
+    category         TEXT,                            -- e.g. SQL Injection
+    technology       TEXT,                            -- technology family
+    vendor           TEXT,
+    product          TEXT,
+    fixed_version    TEXT,
+    cwe              TEXT,
+    cvss_score       REAL    NOT NULL DEFAULT 0,
+    cvss_vector      TEXT,
+    severity         TEXT    NOT NULL DEFAULT 'Info' CHECK (severity IN ('Critical', 'High', 'Medium', 'Low', 'Info')),
+    default_port     INTEGER NOT NULL DEFAULT 0,
+    protocol         TEXT,
+    service          TEXT,
+    published        TEXT,
+    epss             REAL,                            -- FIRST EPSS probability 0-1
+    epss_percentile  REAL,
+    epss_date        TEXT,
+    in_kev           INTEGER NOT NULL DEFAULT 0,
+    kev_date_added   TEXT,
+    kev_due_date     TEXT,
+    kev_action       TEXT,
+    kev_ransomware   TEXT,
+    exploit_maturity TEXT    NOT NULL DEFAULT 'Unknown',
+    intel_status     TEXT    NOT NULL DEFAULT 'Not applicable',  -- Enriched / Pending / Not found / Not applicable
+    intel_source     TEXT,
+    intel_updated    TEXT,
+    -- cached risk factors
+    f_severity       REAL    NOT NULL DEFAULT 0,
+    f_exploit        REAL    NOT NULL DEFAULT 0,
+    gaps             INTEGER NOT NULL DEFAULT 0,
+    -- cached statistics
+    open_findings    INTEGER NOT NULL DEFAULT 0,
+    affected_assets  INTEGER NOT NULL DEFAULT 0,
+    created_at       TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_vuln_kev ON vulnerabilities(in_kev);
+
+-- Local copy of the CISA Known Exploited Vulnerabilities catalogue.
+CREATE TABLE IF NOT EXISTS kev_catalog (
+    cve_id         TEXT PRIMARY KEY,
+    vendor         TEXT,
+    product        TEXT,
+    name           TEXT,
+    date_added     TEXT,
+    due_date       TEXT,
+    required_action TEXT,
+    ransomware     TEXT
+);
+
+-- Every import (baseline scan, monthly scan, rescan, CSV upload...) is a scan.
+CREATE TABLE IF NOT EXISTS scans (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    name             TEXT    NOT NULL,
+    scan_type        TEXT    NOT NULL DEFAULT 'import' CHECK (scan_type IN ('baseline', 'scheduled', 'import', 'rescan', 'discovery')),
+    source           TEXT    NOT NULL,
+    filename         TEXT,
+    imported_by      TEXT,
+    imported_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+    records_total    INTEGER NOT NULL DEFAULT 0,
+    records_new      INTEGER NOT NULL DEFAULT 0,
+    records_updated  INTEGER NOT NULL DEFAULT 0,
+    records_closed   INTEGER NOT NULL DEFAULT 0,
+    records_reopened INTEGER NOT NULL DEFAULT 0,
+    notes            TEXT
+);
+
+-- A finding: one vulnerability on one asset/port, with its contextual risk.
+-- The c_* columns hold the points each risk component contributed, so the
+-- score can always be explained ("why is this P1?").
+CREATE TABLE IF NOT EXISTS findings (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    asset_id      INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+    vuln_id       INTEGER NOT NULL REFERENCES vulnerabilities(id) ON DELETE CASCADE,
+    scan_id       INTEGER REFERENCES scans(id) ON DELETE SET NULL,
+    port          INTEGER NOT NULL DEFAULT 0,       -- 0 = local / host-level
+    protocol      TEXT,
+    service       TEXT,
+    source        TEXT,                             -- scanner that reported it
+    evidence      TEXT,                             -- scanner output / detection proof
+    status        TEXT    NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'In Progress', 'Fixed', 'Retest', 'Closed')),
+    cvss_score    REAL    NOT NULL DEFAULT 0,       -- copied from the vulnerability for fast sorting
+    is_kev        INTEGER NOT NULL DEFAULT 0,
+    risk_score    REAL    NOT NULL DEFAULT 0,
+    risk_base     REAL    NOT NULL DEFAULT 0,       -- before guard-rail rules
+    priority      TEXT    NOT NULL DEFAULT 'P4' CHECK (priority IN ('P1', 'P2', 'P3', 'P4')),
+    c_severity    REAL    NOT NULL DEFAULT 0,
+    c_business    REAL    NOT NULL DEFAULT 0,
+    c_exposure    REAL    NOT NULL DEFAULT 0,
+    c_exploit     REAL    NOT NULL DEFAULT 0,
+    c_access      REAL    NOT NULL DEFAULT 0,
+    c_controls    REAL    NOT NULL DEFAULT 0,       -- negative (risk reduction)
+    rules         TEXT,                             -- guard-rails applied, e.g. 'R1'
+    gaps          INTEGER NOT NULL DEFAULT 0,       -- number of evidence gaps
+    assigned_to   TEXT,
+    due_date      TEXT,
+    first_seen    TEXT    NOT NULL DEFAULT (datetime('now')),
+    last_seen     TEXT    NOT NULL DEFAULT (datetime('now')),
+    fixed_at      TEXT,
+    closed_at     TEXT,
+    reopen_count  INTEGER NOT NULL DEFAULT 0,
+    updated_at    TEXT    NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (asset_id, vuln_id, port)                -- de-duplication
+);
+CREATE INDEX IF NOT EXISTS idx_f_status_risk ON findings(status, risk_score DESC);
+CREATE INDEX IF NOT EXISTS idx_f_risk        ON findings(risk_score DESC);
+CREATE INDEX IF NOT EXISTS idx_f_prio_status ON findings(priority, status);
+CREATE INDEX IF NOT EXISTS idx_f_vuln        ON findings(vuln_id, status);
+CREATE INDEX IF NOT EXISTS idx_f_asset       ON findings(asset_id, status);
+CREATE INDEX IF NOT EXISTS idx_f_closed      ON findings(closed_at);
+
+-- Full audit trail of the remediation workflow.
+CREATE TABLE IF NOT EXISTS remediation_history (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    finding_id  INTEGER NOT NULL REFERENCES findings(id) ON DELETE CASCADE,
+    from_status TEXT,
+    to_status   TEXT    NOT NULL,
+    changed_by  TEXT    NOT NULL,
+    note        TEXT,
+    changed_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_history_finding ON remediation_history(finding_id);
+
+-- Verification results: did the fix actually work? (before/after evidence)
+CREATE TABLE IF NOT EXISTS reassessments (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    finding_id    INTEGER NOT NULL REFERENCES findings(id) ON DELETE CASCADE,
+    scan_id       INTEGER REFERENCES scans(id) ON DELETE SET NULL,
+    method        TEXT    NOT NULL CHECK (method IN ('Manual', 'Rescan')),
+    result        TEXT    NOT NULL CHECK (result IN ('Verified Fixed', 'Still Vulnerable')),
+    score_before  REAL    NOT NULL,
+    score_after   REAL    NOT NULL,
+    evidence      TEXT,
+    performed_by  TEXT    NOT NULL,
+    performed_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_reassess_finding ON reassessments(finding_id);
+CREATE INDEX IF NOT EXISTS idx_reassess_date    ON reassessments(performed_at DESC);
+
+-- Key/value settings (risk-model budgets, priority bands, SLA days, sync times).
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+-- Cached dashboard/report results. Invalidated whenever data changes
+-- (settings.data_version is incremented), so 500,000 rows are not
+-- re-aggregated on every page view.
+CREATE TABLE IF NOT EXISTS analytics_cache (
+    key        TEXT PRIMARY KEY,
+    version    INTEGER NOT NULL,
+    payload    TEXT    NOT NULL,
+    created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Security audit log (logins, imports, status changes, settings changes).
+CREATE TABLE IF NOT EXISTS audit_log (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    username   TEXT,
+    action     TEXT NOT NULL,
+    details    TEXT,
+    ip_address TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

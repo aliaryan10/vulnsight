@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Import Center{% endblock %}
+{% block content %}
+{{ ui.page_head('Import Center', 'Bring in scan results and asset inventories. Every import is matched to existing assets and vulnerabilities, scored, and logged.') }}
+<div class="row g-3 mb-3">
+  <div class="col-xl-7">
+    {% if can('analyst') %}
+    <form class="card-x card-body-x h-100" method="post" enctype="multipart/form-data" data-busy="Importing and scoring…">
+      {{ ui.csrf() }}
+      <h2 class="h6 fw-semibold mb-3">Upload a file</h2>
+      <div class="dropzone mb-3" id="dropzone" role="button" tabindex="0">
+        <i class="bi bi-cloud-arrow-up"></i>
+        <div class="fw-semibold mt-2">Drop a file here or click to browse</div>
+        <div class="small text-3">CSV (findings or assets), JSON, Nmap XML or OpenVAS / Greenbone XML · max 50 MB</div>
+        <div class="small fw-semibold mt-2" id="fileName"></div>
+      </div>
+      <input type="file" name="file" id="fileInput" class="d-none" accept=".csv,.json,.xml">
+      <div class="row g-2">
+        <div class="col-md-6"><label class="form-label small" for="scan_name">Scan name (optional)</label><input class="form-control" id="scan_name" name="scan_name" placeholder="e.g. Weekly internal scan"></div>
+        <div class="col-md-6"><label class="form-label small" for="scan_type">Import type</label>
+          <select class="form-select" id="scan_type" name="scan_type">
+            <option value="import">Regular import: add / update findings</option>
+            <option value="rescan">Rescan: also verify fixes (missing = fixed)</option>
+            <option value="baseline">Baseline: starting point for before/after</option>
+          </select></div>
+      </div>
+      <button class="btn btn-primary mt-3"><i class="bi bi-upload me-1"></i>Import</button>
+    </form>
+    {% else %}<div class="card-x card-body-x h-100">{{ ui.empty('Viewers cannot import data. Ask an analyst or admin.', 'lock') }}</div>{% endif %}
+  </div>
+  <div class="col-xl-5">
+    <div class="card-x h-100"><div class="card-head"><h2>How a rescan verifies fixes</h2></div>
+      <div class="card-body-x small">
+        <ol class="ps-3 mb-3">
+          <li class="mb-1">Findings already in the system are matched on <b>asset + vulnerability + port</b>.</li>
+          <li class="mb-1">A finding marked <b>Fixed / Retest</b> that is <b>missing</b> from the rescan of that asset is <b>verified fixed</b> and closed.</li>
+          <li class="mb-1">One that is <b>still reported</b> is logged as <b>still vulnerable</b> and reopened.</li>
+          <li>New CVEs are enriched from NVD, then every changed finding is rescored.</li>
+        </ol>
+        <div class="small-caps mb-2">Example files</div>
+        <div class="d-flex flex-wrap gap-2">
+          {% for key, label, icon in [('findings', 'Findings CSV', 'filetype-csv'), ('assets', 'Assets CSV', 'filetype-csv'), ('rescan', 'Rescan sample', 'arrow-repeat'), ('nmap', 'Nmap XML', 'filetype-xml'), ('openvas', 'OpenVAS XML', 'filetype-xml')] %}
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('imports.template', name=key) }}"><i class="bi bi-{{ icon }} me-1"></i>{{ label }}</a>{% endfor %}
+        </div>
+      </div></div>
+  </div>
+</div>
+<div class="card-x"><div class="card-head"><h2>Scan history</h2><span class="small text-3">Last 30</span></div>
+  <div class="table-wrap"><table class="table-x">
+    <thead><tr><th>Scan</th><th>Type</th><th>Source</th><th>Imported</th><th class="num-cell">Records</th><th class="num-cell">New</th><th class="num-cell">Updated</th><th class="num-cell">Verified fixed</th><th class="num-cell">Reopened</th></tr></thead>
+    <tbody>{% for s in scans %}<tr>
+      <td><div class="fw-semibold">{{ s.name }}</div>{% if s.filename %}<div class="small text-3 mono">{{ s.filename }}</div>{% endif %}</td>
+      <td><span class="badge-x tag">{{ s.scan_type }}</span></td><td class="small">{{ s.source }}</td>
+      <td class="small">{{ s.imported_at|datetime }}<div class="text-3">{{ s.imported_by or '' }}</div></td>
+      <td class="num-cell">{{ s.records_total|num }}</td><td class="num-cell">{{ s.records_new|num }}</td><td class="num-cell">{{ s.records_updated|num }}</td>
+      <td class="num-cell">{{ s.records_closed|num }}</td><td class="num-cell">{{ s.records_reopened|num }}</td></tr>
+    {% else %}<tr><td colspan="9">{{ ui.empty('No imports yet.') }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

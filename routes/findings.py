@@ -1,0 +1,262 @@
+"""routes/findings.py - FR4 Vulnerability management (list, search, filter, detail, update)."""
+import json
+import re
+
+from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, url_for
+
+from core import reference as ref
+from core.cvss import explain as explain_vector
+from core.database import get_db
+from core.risk_engine import COMPONENTS, RULE_TEXT, asset_factors, load_model, vuln_factors
+from core.security import audit, login_required, role_required
+from core.workflow import STATUSES, WorkflowError, allowed_next, assign, change_status, touch
+from routes import csv_response, paginate
+
+bp = Blueprint("findings", __name__, url_prefix="/findings")
+
+SORTS = {"risk": "f.risk_score DESC, f.id", "cvss": "f.cvss_score DESC, f.risk_score DESC",
+         "due": "f.due_date ASC, f.risk_score DESC", "newest": "f.first_seen DESC, f.id DESC",
+         "id": "f.id", "gaps": "f.gaps DESC, f.risk_score DESC"}
+SEVERITY_RANGES = {"Critical": (9, 10.1), "High": (7, 9), "Medium": (4, 7), "Low": (0.01, 4), "Info": (-1, 0.01)}
+ASSET_FILTERS = {"exposure": "exposure", "device_class": "device_class", "function": "business_function",
+                 "environment": "environment", "owner_role": "owner_role", "privilege": "privilege_level"}
+ID_RE = re.compile(r"^(?:#|VLN-?)?0*(\d+)$", re.I)
+VULN_RE = re.compile(r"^(CVE-\d{4}-\d+|SYN-\d{4}-\d+|SCN-\d+)$", re.I)
+IP_RE = re.compile(r"^\d{1,3}(\.\d{1,3}){1,3}\.?$")
+
+
+def interpret_search(q: str):
+    """
+    Turn the search box into an exact filter where possible, so that
+    searching "93" opens finding 93 instead of every row containing "93".
+    Returns (sql_condition, params, kind).
+    """
+    q = q.strip()
+    if not q:
+        return None, [], None
+    m = ID_RE.match(q)
+    if m:
+        return "f.id = ?", [int(m.group(1))], "id"
+    if VULN_RE.match(q):
+        return "f.vuln_id IN (SELECT id FROM vulnerabilities WHERE vuln_ref = ?)", [q.upper()], "vuln"
+    if re.match(r"^AST-\d+$", q, re.I):
+        return "f.asset_id IN (SELECT id FROM assets WHERE asset_tag = ?)", [q.upper()], "asset"
+    if IP_RE.match(q):
+        if q.count(".") == 3 and not q.endswith("."):
+            return "f.asset_id IN (SELECT id FROM assets WHERE ip_address = ?)", [q], "ip"
+        return "f.asset_id IN (SELECT id FROM assets WHERE ip_address LIKE ?)", [q + "%"], "ip"
+    if re.match(r"^CWE-\d+$", q, re.I):
+        return "f.vuln_id IN (SELECT id FROM vulnerabilities WHERE cwe = ?)", [q.upper()], "cwe"
+    like = f"%{q}%"
+    return ("(f.vuln_id IN (SELECT id FROM vulnerabilities WHERE title LIKE ? OR product LIKE ? OR vuln_ref LIKE ?) "
+            "OR f.asset_id IN (SELECT id FROM assets WHERE hostname LIKE ? OR owner_name LIKE ?))",
+            [like, like, q.upper() + "%", like, like], "text")
+
+
+def build_filters(args):
+    """Translate the filter bar (query string) into a safe, parameterised WHERE clause."""
+    where, params = [], []
+    cond, p, _kind = interpret_search(args.get("q", ""))
+    if cond:
+        where.append(cond)
+        params += p
+    status = args.get("status", "all")
+    if status == "active":
+        where.append("f.status != 'Closed'")
+    elif status in STATUSES:
+        where.append("f.status = ?")
+        params.append(status)
+    if args.get("priority") in ref.PRIORITY_LABELS:
+        where.append("f.priority = ?")
+        params.append(args["priority"])
+    if args.get("severity") in SEVERITY_RANGES:
+        lo, hi = SEVERITY_RANGES[args["severity"]]
+        where.append("f.cvss_score >= ? AND f.cvss_score < ?")
+        params += [lo, hi]
+    asset_conds = []
+    for key, col in ASSET_FILTERS.items():
+        if args.get(key):
+            asset_conds.append(f"{col} = ?")
+            params.append(args[key])
+    if asset_conds:
+        where.append(f"f.asset_id IN (SELECT id FROM assets WHERE {' AND '.join(asset_conds)})")
+    if args.get("source") in ("NVD", "Synthetic", "Scanner"):
+        where.append("f.vuln_id IN (SELECT id FROM vulnerabilities WHERE source = ?)")
+        params.append(args["source"])
+    for key, col in (("asset", "f.asset_id"), ("vuln", "f.vuln_id")):
+        if args.get(key, "").isdigit():
+            where.append(f"{col} = ?")
+            params.append(int(args[key]))
+    if args.get("assignee"):
+        if args["assignee"] == "__none__":
+            where.append("f.assigned_to IS NULL")
+        else:
+            where.append("f.assigned_to = ?")
+            params.append(args["assignee"])
+    if args.get("kev") == "1":
+        where.append("f.is_kev = 1")
+    if args.get("overdue") == "1":
+        where.append("f.status != 'Closed' AND f.due_date < date('now')")
+    if args.get("gaps") == "1":
+        where.append("f.gaps > 0")
+    if args.get("rules") == "1":
+        where.append("f.rules IS NOT NULL")
+    return ("WHERE " + " AND ".join(where)) if where else "", params
+
+
+SELECT = """SELECT f.id, f.status, f.priority, f.risk_score, f.cvss_score, f.is_kev, f.due_date, f.first_seen,
+                   f.assigned_to, f.port, f.gaps, f.rules,
+                   a.id AS asset_id, a.hostname, a.asset_tag, a.ip_address, a.exposure, a.owner_role, a.device_class,
+                   v.id AS vuln_id, v.vuln_ref, v.title, v.source, v.cve_id
+              FROM findings f JOIN assets a ON a.id = f.asset_id JOIN vulnerabilities v ON v.id = f.vuln_id"""
+
+
+@bp.route("/")
+@login_required
+def index():
+    conn = get_db()
+    q = request.args.get("q", "").strip()
+    # exact finding number -> open it directly
+    if q and ID_RE.match(q) and request.args.get("list") != "1":
+        fid = int(ID_RE.match(q).group(1))
+        if conn.execute("SELECT 1 FROM findings WHERE id = ?", (fid,)).fetchone():
+            return redirect(url_for("findings.detail", finding_id=fid))
+    where, params = build_filters(request.args)
+    order = SORTS.get(request.args.get("sort"), SORTS["risk"])
+    rows, pager = paginate(conn, f"{SELECT} {where} ORDER BY {order}",
+                           f"SELECT COUNT(*) FROM findings f {where}", params, current_app.config["PAGE_SIZE"])
+    _c, _p, kind = interpret_search(q)
+    return render_template("findings/list.html", findings=rows, pager=pager, filters=request.args,
+                           statuses=STATUSES, search_kind=kind, teams=ref.REMEDIATION_TEAMS)
+
+
+@bp.route("/export.<fmt>")
+@login_required
+def export(fmt):
+    """Export the filtered list (streamed, so even 500,000 rows do not exhaust memory)."""
+    where, params = build_filters(request.args)
+    sql = f"""SELECT f.id, a.asset_tag, a.hostname, a.ip_address, a.asset_type, a.owner_role, a.business_function,
+                     a.environment, a.exposure, v.vuln_ref, v.title, v.cwe, f.cvss_score, f.is_kev, v.epss,
+                     f.risk_score, f.priority, f.c_severity, f.c_business, f.c_exposure, f.c_exploit, f.c_access,
+                     f.c_controls, f.rules, f.status, f.assigned_to, f.due_date, f.first_seen, f.fixed_at, f.closed_at
+                FROM findings f JOIN assets a ON a.id = f.asset_id JOIN vulnerabilities v ON v.id = f.vuln_id
+                {where} ORDER BY {SORTS.get(request.args.get('sort'), SORTS['risk'])}"""
+    cols = ["finding_id", "asset_tag", "hostname", "ip_address", "asset_type", "owner_role", "business_function",
+            "environment", "exposure", "vuln_ref", "title", "cwe", "cvss_score", "in_kev", "epss", "risk_score",
+            "priority", "pts_severity", "pts_business", "pts_exposure", "pts_exploit", "pts_access", "pts_controls",
+            "rules", "status", "assigned_to", "due_date", "first_seen", "fixed_at", "closed_at"]
+    cur = get_db().execute(sql, params)
+    audit("EXPORT", f"findings as {fmt} ({request.query_string.decode()[:200]})")
+    if fmt == "csv":
+        return csv_response("findings.csv", cols, cur)
+    if fmt == "json":
+        def gen():
+            yield "["
+            for i, r in enumerate(cur):
+                yield ("," if i else "") + json.dumps(dict(zip(cols, r)))
+            yield "]"
+        return Response(gen(), mimetype="application/json",
+                        headers={"Content-Disposition": "attachment; filename=findings.json"})
+    abort(404)
+
+
+@bp.route("/<int:finding_id>")
+@login_required
+def detail(finding_id):
+    conn = get_db()
+    f = conn.execute("SELECT * FROM findings WHERE id = ?", (finding_id,)).fetchone()
+    if f is None:
+        abort(404)
+    a = conn.execute("SELECT * FROM assets WHERE id = ?", (f["asset_id"],)).fetchone()
+    v = conn.execute("SELECT * FROM vulnerabilities WHERE id = ?", (f["vuln_id"],)).fetchone()
+    af, vf = asset_factors(dict(a)), vuln_factors(dict(v))
+    model = load_model(conn)
+    budget = model.normalised_budget()
+    history = conn.execute("SELECT * FROM remediation_history WHERE finding_id = ? ORDER BY changed_at DESC, id DESC",
+                           (finding_id,)).fetchall()
+    reassess = conn.execute("SELECT r.*, s.name AS scan_name FROM reassessments r LEFT JOIN scans s ON s.id = r.scan_id "
+                            "WHERE r.finding_id = ? ORDER BY performed_at DESC", (finding_id,)).fetchall()
+    scan = conn.execute("SELECT * FROM scans WHERE id = ?", (f["scan_id"],)).fetchone() if f["scan_id"] else None
+    same_vuln = conn.execute(
+        """SELECT f.id, f.status, f.risk_score, f.priority, a.hostname, a.owner_role, a.exposure
+             FROM findings f JOIN assets a ON a.id = f.asset_id
+            WHERE f.vuln_id = ? AND f.id != ? AND f.status != 'Closed' ORDER BY f.risk_score DESC LIMIT 6""",
+        (f["vuln_id"], finding_id)).fetchall()
+    explanation = [
+        ("severity", f"CVSS {v['cvss_score']} ({v['severity']})", vf.severity),
+        ("business", f"max(criticality {ref.CRITICALITY_LABELS[a['criticality']]}, {a['data_sensitivity']} data) "
+                     f"x {a['environment']}", af.business),
+        ("exposure", a["exposure"], af.exposure),
+        ("exploit", vf.exploit_basis, vf.exploit),
+        ("access", f"max({a['privilege_level']} privilege, {a['owner_role']})", af.access),
+        ("controls", controls_text(a, f["port"]), None),
+    ]
+    return render_template("findings/detail.html", f=f, a=a, v=v, history=history, reassess=reassess, scan=scan,
+                           same_vuln=same_vuln, explanation=explanation, budget=budget, components=COMPONENTS,
+                           rule_text=RULE_TEXT, gaps=af.gaps + vf.gaps, model=model, vector=explain_vector(v["cvss_vector"]),
+                           next_statuses=allowed_next(f["status"]), teams=ref.REMEDIATION_TEAMS)
+
+
+def controls_text(a, port) -> str:
+    parts = []
+    if a["ctl_edr"] == "Verified" and a["device_class"] in ("Endpoint", "Mobile", "Server", "Cloud"):
+        parts.append("EDR verified (-3)")
+    if a["ctl_waf"] == "Verified" and a["exposure"] in ref.EXPOSED:
+        parts.append("WAF verified (-4)" if (port or 0) in ref.WEB_PORTS else "WAF verified, not a web port (0)")
+    if a["ctl_segmentation"] == "Verified" and a["exposure"] not in ref.EXPOSED:
+        parts.append("Segmentation verified (-3)")
+    return ", ".join(parts) or "No verified control applies"
+
+
+@bp.route("/<int:finding_id>/status", methods=["POST"])
+@role_required("analyst")
+def update_status(finding_id):
+    new_status = request.form.get("status", "")
+    note = request.form.get("note", "").strip() or None
+    try:
+        change_status(get_db(), finding_id, new_status, g.user["username"], note)
+        audit("STATUS_CHANGE", f"finding {finding_id} -> {new_status}")
+        flash(f"Status changed to {new_status}.", "success")
+    except WorkflowError as exc:
+        flash(str(exc), "danger")
+    return redirect(safe_next() or url_for("findings.detail", finding_id=finding_id))
+
+
+@bp.route("/<int:finding_id>/assign", methods=["POST"])
+@role_required("analyst")
+def update_assignee(finding_id):
+    assignee = request.form.get("assigned_to", "").strip()
+    assign(get_db(), finding_id, assignee, g.user["username"])
+    audit("ASSIGN", f"finding {finding_id} -> {assignee or 'unassigned'}")
+    flash("Assignment updated.", "success")
+    return redirect(url_for("findings.detail", finding_id=finding_id))
+
+
+@bp.route("/bulk", methods=["POST"])
+@role_required("analyst")
+def bulk():
+    """Apply a status change or assignment to several selected findings at once."""
+    conn = get_db()
+    ids = [int(i) for i in request.form.getlist("ids") if i.isdigit()][:500]
+    action = request.form.get("action")
+    ok = failed = 0
+    for fid in ids:
+        try:
+            if action == "assign":
+                conn.execute("UPDATE findings SET assigned_to = ? WHERE id = ?",
+                             (request.form.get("assigned_to") or None, fid))
+            else:
+                change_status(conn, fid, action, g.user["username"], "Bulk update", commit=False)
+            ok += 1
+        except WorkflowError:
+            failed += 1
+    touch(conn, ids)
+    audit("BULK_UPDATE", f"{action}: {ok} ok, {failed} skipped")
+    flash(f"{ok} finding(s) updated" + (f", {failed} skipped (transition not allowed)." if failed else "."),
+          "success" if ok else "warning")
+    return redirect(safe_next() or url_for("findings.index"))
+
+
+def safe_next():
+    nxt = request.form.get("next", "")
+    return nxt if nxt.startswith("/") and not nxt.startswith("//") else None

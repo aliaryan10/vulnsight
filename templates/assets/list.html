@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Assets{% endblock %}
+{% block content %}
+{% call ui.page_head('Assets', 'Inventory with the business context the risk model uses: who owns the device, their role and privilege, what it does and how exposed it is.') %}
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('assets.export') }}?{{ request.query_string.decode() }}"><i class="bi bi-download me-1"></i>Export CSV</a>
+  {% if can('analyst') %}<a class="btn btn-primary btn-sm" href="{{ url_for('assets.create') }}"><i class="bi bi-plus-lg me-1"></i>Add asset</a>{% endif %}
+{% endcall %}
+<div class="card-x">
+  <form class="filter-bar" method="get">
+    {% if filters.get('sort') %}<input type="hidden" name="sort" value="{{ filters.sort }}">{% endif %}
+    <input type="hidden" name="page" value="1">
+    <input class="form-control grow" type="search" name="q" value="{{ filters.get('q', '') }}" placeholder="AST- tag, hostname, IP, owner or operating system…">
+    {{ ui.select('device_class', REF.DEVICE_CLASSES, filters.get('device_class'), 'Any device class') }}
+    {{ ui.select('type', REF.ASSET_TYPES|list, filters.get('type'), 'Any type') }}
+    {{ ui.select('owner_role', REF.OWNER_ROLES|list, filters.get('owner_role'), 'Any owner role') }}
+    {{ ui.select('privilege', REF.PRIVILEGE_LEVELS|list, filters.get('privilege'), 'Any privilege') }}
+    {{ ui.select('exposure', REF.EXPOSURE_LEVELS|list, filters.get('exposure'), 'Any exposure') }}
+    {{ ui.select('function', REF.BUSINESS_FUNCTIONS, filters.get('function'), 'Any function') }}
+    {{ ui.select('environment', REF.ENVIRONMENTS|list, filters.get('environment'), 'Any environment') }}
+    {{ ui.select('sensitivity', REF.DATA_SENSITIVITY|list, filters.get('sensitivity'), 'Any data class') }}
+    {{ ui.select('criticality', [4, 3, 2, 1], filters.get('criticality'), 'Any criticality', CRITICALITY_LABELS) }}
+    {{ ui.select('site', sites, filters.get('site'), 'Any site') }}
+    <button class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Apply</button>
+    {% if filters|length %}<a class="btn btn-ghost btn-sm" href="{{ url_for('assets.index') }}">Reset</a>{% endif %}
+  </form>
+  <div class="table-wrap">
+    <table class="table-x">
+      <thead><tr>
+        <th>{{ ui.sort_link('Asset', 'name', filters) }}</th><th>Owner &amp; privilege</th><th>Function / environment</th>
+        <th>{{ ui.sort_link('Criticality', 'criticality', filters) }}</th><th>Exposure</th>
+        <th class="num-cell">{{ ui.sort_link('Active', 'findings', filters) }}</th>
+        <th class="num-cell">{{ ui.sort_link('P1', 'p1', filters) }}</th>
+        <th>{{ ui.sort_link('Highest risk', 'max', filters) }}</th>
+        <th class="num-cell">{{ ui.sort_link('Total risk', 'risk', filters, 'risk') }}</th>
+      </tr></thead>
+      <tbody>
+      {% for a in assets %}
+        <tr data-href="{{ url_for('assets.detail', asset_id=a.id) }}">
+          <td><div class="fw-semibold">{{ a.hostname }}</div><div class="small text-3"><span class="mono">{{ a.asset_tag }}</span> · {{ a.asset_type }}{% if a.gaps %} <span class="badge-x gap-badge" title="Evidence gaps"><i class="bi bi-question-circle"></i>{{ a.gaps }}</span>{% endif %}</div></td>
+          <td class="small"><div>{{ a.owner_role }}</div><div class="text-3">{{ a.owner_name or '—' }} · {{ a.privilege_level }}</div></td>
+          <td class="small"><div>{{ a.business_function }}</div><div class="text-3">{{ a.environment }}</div></td>
+          <td>{{ ui.criticality(a.criticality) }}</td>
+          <td>{{ ui.exposure(a.exposure) }}</td>
+          <td class="num-cell">{{ a.open_findings|num }}</td>
+          <td class="num-cell">{% if a.p1_findings %}<b style="color:var(--critical-text)">{{ a.p1_findings }}</b>{% else %}<span class="text-3">0</span>{% endif %}</td>
+          <td>{{ ui.risk(a.max_risk or 0, (a.max_risk or 0)|prio) }}</td>
+          <td class="num-cell fw-bold">{{ a.risk_total|num }}</td>
+        </tr>
+      {% else %}<tr><td colspan="9">{{ ui.empty('No assets match these filters.', 'hdd-network') }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ ui.pager(pager, filters) }}
+</div>
+{% endblock %}

@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}{{ f.id|fref }}{% endblock %}
+{% block content %}
+{% call ui.page_head(v.title, f.id|fref ~ ' · ' ~ v.vuln_ref ~ ' on ' ~ a.hostname ~ (' port ' ~ f.port if f.port else ''), [('Findings', url_for('findings.index'))]) %}
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('vulns.detail', vuln_id=v.id) }}"><i class="bi bi-journal-code me-1"></i>Vulnerability</a>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('assets.detail', asset_id=a.id) }}"><i class="bi bi-hdd-network me-1"></i>Asset</a>
+{% endcall %}
+
+<div class="row g-3">
+  <div class="col-xl-8">
+    {# ---- Score and breakdown ---- #}
+    <div class="card-x mb-3">
+      <div class="card-head"><div><h2>Why this finding is {{ f.priority }}</h2><p class="hint">Contextual risk = severity + business impact + exposure + exploitation + access − verified controls, then guard-rails.</p></div>
+        <a class="small" href="{{ url_for('admin.risk_model') }}">Model settings</a></div>
+      <div class="card-body-x">
+        <div class="d-flex flex-wrap gap-4 align-items-center mb-3">
+          <div class="score-ring ring-{{ f.priority }}" style="--v: {{ f.risk_score }}"><div class="inner"><div><div class="num">{{ '%.1f'|format(f.risk_score) }}</div><div class="of">/ 100</div></div></div></div>
+          <div>
+            <div class="mb-2">{{ ui.priority(f.priority) }} {{ ui.status(f.status) }} {{ ui.kev(f.is_kev) }}</div>
+            <div class="small text-2">CVSS alone says {{ ui.sev_from_cvss(v.cvss_score) }}. {% if f.status == 'Closed' %}Verified closed {{ f.closed_at|date }}.{% else %}Fix within <b>{{ model.sla[f.priority] }} days</b> (due {{ ui.due(f.due_date, f.status) }}).{% endif %}</div>
+            {% if f.risk_base != f.risk_score %}<div class="small text-2 mt-1">Score before guard-rails: <b>{{ '%.1f'|format(f.risk_base) }}</b></div>{% endif %}
+          </div>
+        </div>
+        {% for key, why, factor in explanation %}
+          {% set pts = f['c_' ~ key] %}
+          {% set mx = model.controls_cap if key == 'controls' else budget[key] %}
+          <div class="breakdown-row">
+            <div><div class="name">{{ components[loop.index0][1] }}</div><div class="why">{{ why }}</div></div>
+            <div class="bd-track"><div class="bd-fill {{ 'neg' if pts < 0 }}" style="width: {{ [100, 100 * (pts|abs) / (mx or 1)]|min }}%"></div></div>
+            <div class="bd-val">{{ '+' if pts > 0 }}{{ '%.1f'|format(pts) }} <span class="max">/ {{ '-' if key == 'controls' }}{{ mx|round|int }}</span>
+              {% if factor is not none %}<div class="max">factor {{ '%.2f'|format(factor) }}</div>{% endif %}</div>
+          </div>
+        {% endfor %}
+        {% if f.rules %}{% for r in f.rules.split(',') %}<div class="rule-note {{ 'cap' if r in ('R3', 'R4') }}"><i class="bi bi-sign-turn-right me-1"></i><b>{{ r }}</b> {{ rule_text[r] }}</div>{% endfor %}{% endif %}
+        {% for gtext in gaps %}<div class="gap-note"><i class="bi bi-question-circle me-1"></i>{{ gtext }}</div>{% endfor %}
+      </div>
+    </div>
+
+    {# ---- Description & evidence ---- #}
+    <div class="card-x mb-3">
+      <div class="card-head"><h2>Description &amp; remediation</h2>{{ ui.source(v.source) }}</div>
+      <div class="card-body-x">
+        <p class="mb-3">{{ v.description or 'No description.' }}</p>
+        {% if v.solution %}<div class="small-caps mb-1">Solution</div><p>{{ v.solution }}</p>{% endif %}
+        {% if v.fixed_version %}<p class="small text-2 mb-3">Fixed in <b>{{ v.fixed_version }}</b>{% if v.product %} of {{ v.vendor }} {{ v.product }}{% endif %}.</p>{% endif %}
+        {% if f.evidence %}<div class="small-caps mb-1">Scanner evidence</div><pre class="mono small p-3 rounded mb-0" style="background:var(--surface-2);white-space:pre-wrap">{{ f.evidence }}</pre>{% endif %}
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-md-6">
+        <div class="card-x h-100"><div class="card-head"><h2>Status history</h2></div>
+          <div class="card-body-x"><ul class="timeline">
+            {% for h in history %}
+            <li class="{{ 'good' if h.to_status == 'Closed' else 'bad' if h.from_status == 'Retest' and h.to_status == 'Open' }}">
+              <b>{{ h.from_status or 'New' }} → {{ h.to_status }}</b> <span class="text-3">by {{ h.changed_by }}</span>
+              <div class="when">{{ h.changed_at|datetime }}</div>{% if h.note %}<div class="small text-2">{{ h.note }}</div>{% endif %}</li>
+            {% else %}<li>First detected {{ f.first_seen|date }}{% if scan %} by {{ scan.name }}{% endif %}.</li>{% endfor %}
+          </ul></div></div>
+      </div>
+      <div class="col-md-6">
+        <div class="card-x h-100"><div class="card-head"><h2>Reassessments</h2></div>
+          <div class="card-body-x"><ul class="timeline">
+            {% for r in reassess %}
+            <li class="{{ 'good' if r.result == 'Verified Fixed' else 'bad' }}"><b>{{ r.result }}</b> <span class="text-3">{{ r.method }}{% if r.scan_name %} · {{ r.scan_name }}{% endif %}</span>
+              <div class="when">{{ r.performed_at|datetime }} by {{ r.performed_by }}</div>
+              <div class="small text-2">Risk {{ r.score_before }} → {{ r.score_after }}{% if r.evidence %} · {{ r.evidence }}{% endif %}</div></li>
+            {% else %}<li class="text-3">Not verified yet. A finding is only closed after a retest or rescan confirms the fix.</li>{% endfor %}
+          </ul></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-4">
+    {% if can('analyst') %}
+    <div class="card-x mb-3"><div class="card-head"><h2>Work on this finding</h2></div>
+      <div class="card-body-x">
+        {% if f.status in ('Fixed', 'Retest') %}
+        <form method="post" action="{{ url_for('remediation.verify', finding_id=f.id) }}" class="mb-3">
+          {{ ui.csrf() }}<input type="hidden" name="next" value="{{ request.path }}">
+          <label class="form-label small fw-semibold">Verify the fix (manual retest)</label>
+          <input class="form-control form-control-sm mb-2" name="evidence" placeholder="Evidence, e.g. version check output">
+          <div class="d-flex gap-2"><button class="btn btn-success btn-sm flex-fill" name="result" value="pass"><i class="bi bi-check2-circle me-1"></i>Verified fixed</button>
+            <button class="btn btn-outline-danger btn-sm flex-fill" name="result" value="fail"><i class="bi bi-x-circle me-1"></i>Still vulnerable</button></div>
+        </form>
+        {% endif %}
+        {% if next_statuses %}
+        <form method="post" action="{{ url_for('findings.update_status', finding_id=f.id) }}" class="mb-3">
+          {{ ui.csrf() }}
+          <label class="form-label small fw-semibold">Change status</label>
+          <div class="d-flex gap-2 mb-2"><select class="form-select form-select-sm" name="status">{% for s in next_statuses %}<option>{{ s }}</option>{% endfor %}</select>
+            <button class="btn btn-primary btn-sm">Save</button></div>
+          <input class="form-control form-control-sm" name="note" placeholder="Note (optional)">
+        </form>
+        {% endif %}
+        <form method="post" action="{{ url_for('findings.update_assignee', finding_id=f.id) }}">
+          {{ ui.csrf() }}
+          <label class="form-label small fw-semibold">Remediation team</label>
+          <div class="d-flex gap-2"><select class="form-select form-select-sm" name="assigned_to"><option value="">Unassigned</option>
+            {% for t in teams %}<option {{ 'selected' if f.assigned_to == t }}>{{ t }}</option>{% endfor %}</select>
+            <button class="btn btn-ghost btn-sm">Assign</button></div>
+        </form>
+      </div></div>
+    {% endif %}
+
+    <div class="card-x mb-3"><div class="card-head"><h2>Asset context</h2><a class="small" href="{{ url_for('assets.detail', asset_id=a.id) }}">{{ a.asset_tag }}</a></div>
+      <div class="card-body-x"><dl class="kv">
+        <dt>Host</dt><dd>{{ a.hostname }} <span class="mono text-3">{{ a.ip_address }}</span></dd>
+        <dt>Type</dt><dd>{{ a.asset_type }} <span class="text-3">({{ a.device_class }})</span></dd>
+        <dt>Owner</dt><dd>{{ a.owner_name }}<div class="small text-3">{{ a.owner_role }}</div></dd>
+        <dt>Privilege</dt><dd>{{ a.privilege_level }}</dd>
+        <dt>Function</dt><dd>{{ a.business_function }}</dd>
+        <dt>Environment</dt><dd>{{ a.environment }}</dd>
+        <dt>Criticality</dt><dd>{{ ui.criticality(a.criticality) }}</dd>
+        <dt>Data</dt><dd>{{ a.data_sensitivity }}</dd>
+        <dt>Exposure</dt><dd>{{ ui.exposure(a.exposure) }}</dd>
+        <dt>Controls</dt><dd class="d-flex flex-wrap gap-1">{{ ui.control('EDR', a.ctl_edr) }}{{ ui.control('WAF', a.ctl_waf) }}{{ ui.control('Segmentation', a.ctl_segmentation) }}</dd>
+      </dl></div></div>
+
+    <div class="card-x mb-3"><div class="card-head"><h2>Vulnerability intelligence</h2><a class="small" href="{{ url_for('vulns.detail', vuln_id=v.id) }}">{{ v.vuln_ref }}</a></div>
+      <div class="card-body-x"><dl class="kv">
+        <dt>CVSS</dt><dd>{{ ui.sev_from_cvss(v.cvss_score) }}</dd>
+        {% if v.cvss_vector %}<dt>Vector</dt><dd class="mono small">{{ v.cvss_vector }}</dd>{% endif %}
+        <dt>CWE</dt><dd>{{ v.cwe or '—' }}</dd>
+        <dt>EPSS</dt><dd>{% if v.epss is not none %}{{ '%.2f'|format(100 * v.epss) }}% <span class="text-3">(pct {{ (100 * (v.epss_percentile or 0))|round|int }})</span>{% else %}<span class="text-3">not available</span>{% endif %}</dd>
+        <dt>CISA KEV</dt><dd>{% if v.in_kev %}{{ ui.kev(1) }} added {{ v.kev_date_added|date }}{% else %}No{% endif %}</dd>
+        <dt>Exploit maturity</dt><dd>{{ v.exploit_maturity or 'Unknown' }}</dd>
+        <dt>Published</dt><dd>{{ v.published|date }}</dd>
+        <dt>Seen</dt><dd>{{ f.first_seen|date }} → {{ f.last_seen|date }}{% if f.reopen_count %} · reopened {{ f.reopen_count }}×{% endif %}</dd>
+      </dl>
+      {% if vector %}<details class="mt-2 small"><summary class="text-2">CVSS metrics</summary><dl class="kv mt-2">{% for k, val in vector %}<dt>{{ k }}</dt><dd>{{ val }}</dd>{% endfor %}</dl></details>{% endif %}
+      </div></div>
+
+    {% if same_vuln %}
+    <div class="card-x"><div class="card-head"><h2>Same vulnerability elsewhere</h2><a class="small" href="{{ url_for('findings.index', vuln=v.id, status='active') }}">All</a></div>
+      <table class="table-x compact"><tbody>
+        {% for s in same_vuln %}<tr data-href="{{ url_for('findings.detail', finding_id=s.id) }}"><td class="small"><div class="fw-semibold">{{ s.hostname }}</div><div class="text-3">{{ s.owner_role }} · {{ s.exposure }}</div></td>
+          <td>{{ ui.risk(s.risk_score, s.priority) }}</td></tr>{% endfor %}
+      </tbody></table></div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

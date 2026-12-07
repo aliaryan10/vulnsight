@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -sV -O -oX nmap_lab_discovery.xml 192.168.56.0/24" version="7.95">
+  <host><status state="up" reason="arp-response"/>
+    <address addr="192.168.56.101" addrtype="ipv4"/>
+    <hostnames><hostname name="lab-web-01" type="PTR"/></hostnames>
+    <ports>
+      <port protocol="tcp" portid="21"><state state="open" reason="syn-ack"/><service name="ftp" product="vsftpd" version="3.0.2" method="probed"/></port>
+      <port protocol="tcp" portid="22"><state state="open" reason="syn-ack"/><service name="ssh" product="OpenSSH" version="7.4" method="probed"/></port>
+      <port protocol="tcp" portid="80"><state state="open" reason="syn-ack"/><service name="http" product="Apache httpd" version="2.4.49" method="probed"/></port>
+      <port protocol="tcp" portid="443"><state state="open" reason="syn-ack"/><service name="https" product="Apache httpd" version="2.4.49" method="probed"/></port>
+    </ports>
+    <os><osmatch name="Linux 3.10 - 4.11" accuracy="95"/></os>
+  </host>
+  <host><status state="up" reason="arp-response"/>
+    <address addr="192.168.56.102" addrtype="ipv4"/>
+    <hostnames><hostname name="lab-win-01" type="PTR"/></hostnames>
+    <ports>
+      <port protocol="tcp" portid="135"><state state="open" reason="syn-ack"/><service name="msrpc" product="Microsoft Windows RPC" version="" method="probed"/></port>
+      <port protocol="tcp" portid="445"><state state="open" reason="syn-ack"/><service name="microsoft-ds" product="Microsoft Windows Server 2012 R2 microsoft-ds" version="" method="probed"/></port>
+      <port protocol="tcp" portid="3389"><state state="open" reason="syn-ack"/><service name="ms-wbt-server" product="Microsoft Terminal Services" version="" method="probed"/></port>
+    </ports>
+    <os><osmatch name="Microsoft Windows Server 2012 R2" accuracy="95"/></os>
+  </host>
+  <host><status state="up" reason="arp-response"/>
+    <address addr="192.168.56.103" addrtype="ipv4"/>
+    <hostnames><hostname name="lab-db-01" type="PTR"/></hostnames>
+    <ports>
+      <port protocol="tcp" portid="22"><state state="open" reason="syn-ack"/><service name="ssh" product="OpenSSH" version="8.2p1" method="probed"/></port>
+      <port protocol="tcp" portid="443"><state state="open" reason="syn-ack"/><service name="https" product="nginx" version="1.18.0" method="probed"/></port>
+      <port protocol="tcp" portid="3306"><state state="open" reason="syn-ack"/><service name="mysql" product="MySQL" version="8.0.28" method="probed"/></port>
+    </ports>
+    <os><osmatch name="Linux 5.4" accuracy="95"/></os>
+  </host>
+  <host><status state="up" reason="arp-response"/>
+    <address addr="192.168.56.104" addrtype="ipv4"/>
+    <hostnames><hostname name="lab-kali-scanner" type="PTR"/></hostnames>
+    <ports>
+      <port protocol="tcp" portid="22"><state state="open" reason="syn-ack"/><service name="ssh" product="OpenSSH" version="9.6p1" method="probed"/></port>
+    </ports>
+    <os><osmatch name="Linux 6.x" accuracy="95"/></os>
+  </host>
+  <host><status state="down" reason="no-response"/><address addr="192.168.56.105" addrtype="ipv4"/></host>
+</nmaprun>

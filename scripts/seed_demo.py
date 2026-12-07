@@ -1,0 +1,284 @@
+"""
+scripts/seed_demo.py - Builds the demo database from the dataset and simulates
+one year of vulnerability-management activity.
+
+    flask --app app seed-demo          (regenerates the dataset, then seeds)
+
+Steps
+  1. Bulk-load assets (10,000), vulnerabilities (5,000), scans (13) and
+     findings (500,000) from data/*.csv.
+  2. Load the CISA KEV snapshot into kev_catalog.
+  3. Compute risk factors and score every finding (core/risk_engine.py).
+  4. SIMULATE remediation: for each finding, a time-to-fix is drawn from a
+     log-normal distribution centred on its SLA (P1 fastest, P4 slowest);
+     some findings stay in the backlog, ~7 % of fixes fail verification and
+     are reopened. Verification is done manually or by the next monthly
+     rescan. Every step is written to remediation_history / reassessments.
+  5. Write data/samples/rescan_sample.csv - a follow-up scan to import live
+     (mode "Rescan") during the demo.
+
+Fixed random seeds make the database identical on every run (relative to today).
+"""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import random
+import time
+from bisect import bisect_left
+from datetime import datetime, timedelta, timezone
+
+from core import risk_engine
+from core.database import bump_data_version
+
+SEED = 7
+ANALYSTS = ["analyst", "m.haddad", "s.costa", "r.novak", "l.okafor"]
+TEAM_BY_CLASS = {"Endpoint": "Endpoint Engineering", "Mobile": "Mobility Team", "Server": "Server Operations",
+                 "Cloud": "Cloud Platform", "Network": "Network Operations", "IoT / OT": "IoT / OT Engineering"}
+#            P1    P2    P3    P4
+BACKLOG = {"P1": .05, "P2": .16, "P3": .36, "P4": .58}   # never remediated within the period
+SPEED = {"P1": .9, "P2": .85, "P3": 1.05, "P4": 1.3}    # median time-to-fix = SPEED x SLA days
+MANUAL_SHARE = {"P1": .75, "P2": .6, "P3": .35, "P4": .25}
+VERIFY_FAIL = 0.07
+
+
+def _ts(dt: datetime) -> str:
+    return dt.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _rows(path):
+    with open(path, encoding="utf-8", newline="") as fh:
+        yield from csv.DictReader(fh)
+
+
+def _none(v):
+    return None if v in ("", None) else v
+
+
+# ---- 1. Bulk load -----------------------------------------------------------------
+def load_csvs(conn, data_dir) -> None:
+    conn.executemany(
+        """INSERT INTO assets (id, asset_tag, hostname, ip_address, asset_type, device_class, operating_system,
+                site, owner_name, owner_role, privilege_level, business_function, environment, criticality,
+                data_sensitivity, exposure, ctl_edr, ctl_waf, ctl_segmentation)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        [(i, r["asset_tag"], r["hostname"], r["ip_address"], r["asset_type"], r["device_class"],
+          r["operating_system"], r["site"], r["owner_name"], r["owner_role"], r["privilege_level"],
+          r["business_function"], r["environment"], int(r["criticality"]), r["data_sensitivity"],
+          r["exposure"], r["ctl_edr"], r["ctl_waf"], r["ctl_segmentation"])
+         for i, r in enumerate(_rows(os.path.join(data_dir, "assets.csv")), start=1)])
+
+    cols = ["vuln_ref", "source", "cve_id", "title", "description", "solution", "category", "technology", "vendor",
+            "product", "fixed_version", "cwe", "cvss_score", "cvss_vector", "severity", "default_port", "protocol",
+            "service", "published", "epss", "epss_percentile", "epss_date", "in_kev", "kev_date_added",
+            "kev_due_date", "kev_action", "kev_ransomware", "exploit_maturity", "intel_status", "intel_source"]
+    conn.executemany(
+        f"INSERT INTO vulnerabilities (id, {', '.join(cols)}) VALUES (?, {', '.join('?' * len(cols))})",
+        [(i, *[_none(r[c]) for c in cols]) for i, r in
+         enumerate(_rows(os.path.join(data_dir, "vulnerabilities.csv")), start=1)])
+    conn.execute("UPDATE vulnerabilities SET intel_updated = datetime('now') WHERE source = 'NVD'")
+
+    conn.executemany("INSERT INTO scans (id, name, scan_type, source, imported_by, imported_at) VALUES (?, ?, ?, ?, ?, ?)",
+                     [(int(r["id"]), r["name"], r["scan_type"], "Greenbone/OpenVAS + endpoint agents", "scheduler",
+                       r["imported_at"]) for r in _rows(os.path.join(data_dir, "scans.csv"))])
+
+    asset_id = {r[0]: r[1] for r in conn.execute("SELECT asset_tag, id FROM assets")}
+    vuln_id = {r[0]: r[1] for r in conn.execute("SELECT vuln_ref, id FROM vulnerabilities")}
+    batch = []
+    for r in _rows(os.path.join(data_dir, "findings.csv")):
+        port = int(r["port"] or 0)
+        source = "Endpoint agent" if port == 0 else "Greenbone/OpenVAS"
+        batch.append((asset_id[r["asset_tag"]], vuln_id[r["vuln_ref"]], int(r["scan_id"]), port,
+                      _none(r["protocol"]), _none(r["service"]), source, r["first_seen"], r["first_seen"]))
+        if len(batch) >= 50000:
+            _insert_findings(conn, batch)
+            batch = []
+    _insert_findings(conn, batch)
+
+
+def _insert_findings(conn, batch):
+    conn.executemany("INSERT INTO findings (asset_id, vuln_id, scan_id, port, protocol, service, source, "
+                     "first_seen, last_seen, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     [(*b, b[-1]) for b in batch])
+
+
+def load_kev(conn, data_dir) -> int:
+    with open(os.path.join(data_dir, "kev_snapshot.json"), encoding="utf-8") as fh:
+        cat = json.load(fh)
+    conn.executemany("INSERT OR REPLACE INTO kev_catalog VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                     [(v["cveID"], v.get("vendorProject"), v.get("product"), v.get("vulnerabilityName"),
+                       v.get("dateAdded"), v.get("dueDate"), v.get("requiredAction"),
+                       v.get("knownRansomwareCampaignUse")) for v in cat["vulnerabilities"]])
+    for k, v in (("kev_source", "CISA KEV offline snapshot"), ("kev_catalog_size", len(cat["vulnerabilities"])),
+                 ("kev_last_sync", _ts(datetime.now(timezone.utc))), ("nvd_last_sync", _ts(datetime.now(timezone.utc))),
+                 ("epss_last_sync", cat.get("catalogVersion", ""))):
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (k, str(v)))
+    return len(cat["vulnerabilities"])
+
+
+# ---- 4. Remediation simulation -------------------------------------------------------
+def simulate(conn, rng, now: datetime) -> dict:
+    scans = [(r[0], datetime.fromisoformat(r[1])) for r in conn.execute("SELECT id, imported_at FROM scans ORDER BY imported_at")]
+    scan_dates = [d for _, d in scans]
+    model = risk_engine.load_model(conn)
+    rows = conn.execute("""SELECT f.id, f.priority, f.first_seen, f.risk_score, a.device_class
+                             FROM findings f JOIN assets a ON a.id = f.asset_id""").fetchall()
+
+    def next_scan(after: datetime):
+        i = bisect_left(scan_dates, after)
+        return scans[i] if i < len(scans) else (None, None)
+
+    upd, hist, reas = [], [], []
+    for fid, prio, first_seen, risk, dclass in rows:
+        d0 = datetime.fromisoformat(first_seen)
+        team = TEAM_BY_CLASS.get(dclass, "Server Operations")
+        sla = model.sla[prio]
+        status, assigned, fixed_at, closed_at, reopen, last_seen = "Open", None, None, None, 0, None
+        if rng.random() < BACKLOG[prio]:
+            # Backlog: never fixed. Some are picked up but not finished.
+            if rng.random() < .18:
+                t = d0 + timedelta(days=rng.uniform(5, 60), hours=rng.randint(8, 17))
+                if t < now:
+                    status, assigned = "In Progress", team
+                    hist.append((fid, "Open", "In Progress", rng.choice(ANALYSTS), None, _ts(t)))
+        else:
+            ttf = rng.lognormvariate(0, .6) * SPEED[prio] * sla
+            t_start = d0 + timedelta(days=ttf * rng.uniform(.1, .35), hours=rng.randint(8, 17))
+            t_fixed = d0 + timedelta(days=max(.5, ttf), hours=rng.randint(1, 8))
+            cycles = 0
+            while True:
+                cycles += 1
+                if t_start >= now:
+                    break
+                status, assigned = "In Progress", team
+                hist.append((fid, "Open", "In Progress", rng.choice(ANALYSTS),
+                             None if cycles == 1 else "Re-work after failed verification", _ts(t_start)))
+                if t_fixed >= now:
+                    break
+                status, fixed_at = "Fixed", _ts(t_fixed)
+                hist.append((fid, "In Progress", "Fixed", team, None, _ts(t_fixed)))
+                manual = rng.random() < MANUAL_SHARE[prio]
+                if manual:
+                    t_ver = t_fixed + timedelta(days=rng.uniform(1, 12))
+                    scan_id, method, who = None, "Manual", rng.choice(ANALYSTS)
+                    t_retest = t_fixed + (t_ver - t_fixed) / 4
+                    if t_retest < now:
+                        status = "Retest"
+                        hist.append((fid, "Fixed", "Retest", who, None, _ts(t_retest)))
+                else:
+                    scan_id, t_ver = next_scan(t_fixed + timedelta(hours=1))
+                    method, who = "Rescan", "scanner"
+                    if scan_id is None:
+                        break
+                    t_queue = t_fixed + timedelta(days=rng.uniform(1, 4))
+                    if t_queue < min(t_ver, now) and rng.random() < .5:
+                        status = "Retest"
+                        hist.append((fid, "Fixed", "Retest", rng.choice(ANALYSTS), "Queued for next rescan", _ts(t_queue)))
+                    t_ver += timedelta(minutes=rng.randint(5, 50))
+                if t_ver >= now:
+                    break
+                failed = rng.random() < VERIFY_FAIL and cycles == 1
+                prev = status
+                if failed:
+                    reas.append((fid, scan_id, method, "Still Vulnerable", risk, risk,
+                                 "Vulnerable version still detected after the fix", who, _ts(t_ver)))
+                    hist.append((fid, prev, "Open", who, f"{method} reassessment: Still Vulnerable", _ts(t_ver)))
+                    status, fixed_at, reopen = "Open", None, 1
+                    t_start = t_ver + timedelta(days=rng.uniform(1, 6))
+                    t_fixed = t_start + timedelta(days=max(.5, ttf * rng.uniform(.3, .7)))
+                    continue
+                reas.append((fid, scan_id, method, "Verified Fixed", risk, 0.0,
+                             "Patched version confirmed" if method == "Manual" else "Not detected by monthly rescan",
+                             who, _ts(t_ver)))
+                hist.append((fid, prev, "Closed", who, None, _ts(t_ver)))
+                status, closed_at = "Closed", _ts(t_ver)
+                break
+        # last time a scanner saw the finding
+        if status == "Closed":
+            i = bisect_left(scan_dates, datetime.fromisoformat(closed_at)) - 1
+            last_seen = _ts(max(d0, scan_dates[max(i, 0)]))
+        else:
+            last_seen = _ts(scan_dates[-1])
+            if assigned is None and rng.random() < .35:
+                assigned = team
+        upd.append((status, assigned, fixed_at, closed_at, reopen, last_seen,
+                    closed_at or fixed_at or last_seen, fid))
+
+    conn.executemany("UPDATE findings SET status = ?, assigned_to = ?, fixed_at = ?, closed_at = ?, "
+                     "reopen_count = ?, last_seen = ?, updated_at = ? WHERE id = ?", upd)
+    conn.executemany("INSERT INTO remediation_history (finding_id, from_status, to_status, changed_by, note, changed_at) "
+                     "VALUES (?, ?, ?, ?, ?, ?)", hist)
+    conn.executemany("INSERT INTO reassessments (finding_id, scan_id, method, result, score_before, score_after, "
+                     "evidence, performed_by, performed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", reas)
+    # scan statistics
+    for sid, _d in scans:
+        conn.execute("""UPDATE scans SET records_new = (SELECT COUNT(*) FROM findings WHERE scan_id = ?),
+                               records_closed = (SELECT COUNT(*) FROM reassessments WHERE scan_id = ? AND result = 'Verified Fixed'),
+                               records_reopened = (SELECT COUNT(*) FROM reassessments WHERE scan_id = ? AND result = 'Still Vulnerable')
+                         WHERE id = ?""", (sid, sid, sid, sid))
+    conn.execute("""UPDATE scans SET records_total = (SELECT COUNT(*) FROM findings f WHERE f.first_seen <= scans.imported_at
+                         AND (f.closed_at IS NULL OR f.closed_at > scans.imported_at)),
+                         notes = 'Authenticated network scan + endpoint agents'""")
+    conn.execute("UPDATE assets SET last_scanned = (SELECT MAX(imported_at) FROM scans)")
+    return {"history": len(hist), "reassessments": len(reas)}
+
+
+def add_services(conn) -> None:
+    conn.execute("""INSERT OR IGNORE INTO services (asset_id, port, protocol, service, discovered_at)
+                    SELECT asset_id, port, COALESCE(protocol, 'tcp'), service, MIN(first_seen)
+                      FROM findings WHERE port > 0 GROUP BY asset_id, port""")
+
+
+def write_rescan_sample(conn, rng, path) -> int:
+    """A follow-up scan of five servers: unfixed issues are still detected, most
+    'Fixed' ones are gone (verified) and a few fixes failed (reopened)."""
+    assets = [r[0] for r in conn.execute(
+        """SELECT asset_id FROM findings WHERE status IN ('Fixed', 'Retest') AND port > 0
+            GROUP BY asset_id ORDER BY COUNT(*) DESC, asset_id LIMIT 5""")]
+    rows = conn.execute(
+        f"""SELECT f.status, f.port, f.protocol, f.service, a.asset_tag, a.hostname, a.ip_address,
+                   v.title, v.cve_id, v.vuln_ref, v.cvss_score, v.description, v.solution
+              FROM findings f JOIN assets a ON a.id = f.asset_id JOIN vulnerabilities v ON v.id = f.vuln_id
+             WHERE f.asset_id IN ({','.join('?' * len(assets))}) AND f.status != 'Closed'
+             ORDER BY f.asset_id, f.id""", assets).fetchall()
+    cols = ["asset_tag", "hostname", "ip_address", "vuln_ref", "title", "cve_id", "cvss_score", "port",
+            "protocol", "service", "description", "solution", "source"]
+    n = 0
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(cols)
+        for r in rows:
+            keep = rng.random() < .9 if r["status"] in ("Open", "In Progress") else rng.random() < .2
+            if keep:
+                n += 1
+                w.writerow([r["asset_tag"], r["hostname"], r["ip_address"], r["vuln_ref"], r["title"],
+                            r["cve_id"] or "", r["cvss_score"], r["port"], r["protocol"] or "tcp",
+                            r["service"] or "", (r["description"] or "")[:300], r["solution"] or "",
+                            "Greenbone/OpenVAS (rescan)"])
+    return n
+
+
+def seed(conn, config) -> str:
+    t0 = time.time()
+    rng = random.Random(SEED)
+    data_dir = config["DATA_DIR"]
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    conn.execute("PRAGMA synchronous = OFF")
+    load_csvs(conn, data_dir)
+    kev = load_kev(conn, data_dir)
+    n = risk_engine.score_findings(conn, refresh=True, commit=False)
+    stats = simulate(conn, rng, now)
+    add_services(conn)
+    risk_engine.refresh_stats(conn)
+    conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('baseline_scan_id', '1')")
+    bump_data_version(conn)
+    conn.commit()
+    conn.execute("PRAGMA synchronous = NORMAL")
+    conn.execute("ANALYZE")
+    n_rescan = write_rescan_sample(conn, rng, os.path.join(data_dir, "samples", "rescan_sample.csv"))
+    status = dict(conn.execute("SELECT status, COUNT(*) FROM findings GROUP BY status").fetchall())
+    prio = dict(conn.execute("SELECT priority, COUNT(*) FROM findings GROUP BY priority ORDER BY priority").fetchall())
+    return (f"Seeded {n:,} findings, {stats['history']:,} history events, {stats['reassessments']:,} reassessments "
+            f"and {kev} KEV entries in {time.time() - t0:.0f}s.\nStatus: {status}\nPriority: {prio}\n"
+            f"Rescan sample rows: {n_rescan}")

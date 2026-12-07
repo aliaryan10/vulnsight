@@ -1,0 +1,4 @@
+asset_tag,hostname,ip_address,asset_type,operating_system,site,owner_name,owner_role,privilege_level,business_function,environment,criticality,data_sensitivity,exposure,ctl_edr,ctl_waf,ctl_segmentation,description
+,ceo-lt-new01,10.40.8.21,Laptop,Windows 11 Enterprise 24H2,Head Office,Example Executive,Chief Executive Officer (CEO),Standard,Executive Management,Corporate / End-User,4,Restricted,Internal,Verified,None,None,New executive laptop (leave asset_tag empty to auto-number)
+,intern-lt-new02,10.40.9.77,Laptop,Windows 11 Enterprise 24H2,Head Office,Example Intern,Intern,Standard,Marketing & Communications,Corporate / End-User,1,Internal,Internal,Claimed,None,None,Intern laptop - EDR claimed but not yet verified
+,pay-api-new03,172.20.30.15,Application Server,Red Hat Enterprise Linux 9.4,Primary Data Centre,Payments Platform Team,Shared / Service Account,Administrator,Payments & Cards,Production,4,Restricted,DMZ,Verified,Verified,Verified,Payment API node

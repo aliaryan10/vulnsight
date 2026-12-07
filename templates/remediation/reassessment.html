@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Reassessment{% endblock %}
+{% block content %}
+{{ ui.page_head('Verification & reassessment', 'A fix only counts once it is verified, by a manual retest or by the next scan. Failed fixes are reopened automatically.') }}
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3">{{ ui.kpi('Awaiting verification', qpager.total|num, 'hourglass-split', 'Findings marked Fixed or Retest', 'warning') }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Verified fixed', stats.verified|num, 'patch-check', stats.risk_removed|num ~ ' risk points removed', 'good') }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Still vulnerable', stats.failed|num, 'x-octagon', 'Reopened after a failed fix', 'critical') }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Fix success rate', stats.success_rate, 'bullseye', 'First-time verification pass rate', 'accent', none, '%') }}</div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-xl-7">
+    <div class="card-x h-100"><div class="card-head"><div><h2>Verification results per month</h2><p class="hint">Manual retests and rescans combined.</p></div>
+      <div class="legend"><span><i style="background:var(--series-3)"></i>Verified fixed</span><span><i style="background:var(--series-2)"></i>Still vulnerable</span></div></div>
+      <div class="card-body-x"><div class="chart-box"><canvas id="verifyChart" aria-label="Verification results per month"></canvas></div></div></div>
+  </div>
+  <div class="col-xl-5">
+    <div class="card-x h-100"><div class="card-head"><div><h2>Before and after</h2><p class="hint">{% if ba %}Findings from the baseline scan “{{ ba.baseline.name }}” ({{ ba.baseline.imported_at|date }}), then and now.{% endif %}</p></div>
+      <div class="legend"><span><i style="background:var(--series-1)"></i>Baseline</span><span><i style="background:var(--series-2)"></i>Still open</span></div></div>
+      <div class="card-body-x">
+        {% if ba %}<div class="chart-box sm"><canvas id="baSummary" aria-label="Baseline vs today"></canvas></div>
+        <div class="d-flex justify-content-around small mt-2 text-center">
+          {% for k, label in [('risk', 'Risk'), ('p1', 'P1'), ('kev', 'KEV')] %}<div><div class="fw-bold fs-5">−{{ ba.change[k] }}%</div><div class="text-3">{{ label }}</div></div>{% endfor %}
+        </div>{% else %}{{ ui.empty('No baseline scan yet.') }}{% endif %}
+      </div></div>
+  </div>
+</div>
+
+<ul class="nav nav-tabs mb-0">
+  <li class="nav-item"><a class="nav-link {{ 'active' if tab == 'queue' }}" href="?tab=queue">Verification queue <span class="badge-x tag ms-1">{{ qpager.total|num }}</span></a></li>
+  <li class="nav-item"><a class="nav-link {{ 'active' if tab == 'log' }}" href="?tab=log">Reassessment log <span class="badge-x tag ms-1">{{ stats.total|num }}</span></a></li>
+</ul>
+<div class="card-x" style="border-top-left-radius:0">
+  {% if tab == 'queue' %}
+  <div class="table-wrap"><table class="table-x">
+    <thead><tr><th>Finding</th><th>Asset</th><th>Risk</th><th>Status</th><th class="num-cell">Waiting</th>{% if can('analyst') %}<th>Verify</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for f in queue %}
+      <tr>
+        <td class="title-cell"><a class="t" href="{{ url_for('findings.detail', finding_id=f.id) }}">{{ f.title }}</a><span class="s mono">{{ f.id|fref }} · {{ f.vuln_ref }}{% if f.reopen_count %} · reopened {{ f.reopen_count }}×{% endif %}</span></td>
+        <td class="small">{{ f.hostname }}<div class="text-3 mono">{{ f.ip_address }}</div></td>
+        <td>{{ ui.risk(f.risk_score, f.priority) }}</td>
+        <td>{{ ui.status(f.status) }}<div class="small text-3">{{ f.assigned_to or '' }}</div></td>
+        <td class="num-cell small">{{ f.waiting }} d</td>
+        {% if can('analyst') %}<td><form method="post" action="{{ url_for('remediation.verify', finding_id=f.id) }}" class="d-flex gap-1">
+          {{ ui.csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+          <button class="btn btn-sm btn-success" name="result" value="pass" title="Verified fixed"><i class="bi bi-check2"></i></button>
+          <button class="btn btn-sm btn-outline-danger" name="result" value="fail" title="Still vulnerable"><i class="bi bi-x"></i></button></form></td>{% endif %}
+      </tr>
+    {% else %}<tr><td colspan="6">{{ ui.empty('Nothing is waiting for verification.', 'patch-check') }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  {% set qargs = dict(filters) %}{% set _ = qargs.update({'tab': 'queue'}) %}
+  {{ ui.pager(qpager, qargs) }}
+  {% else %}
+  <form class="filter-bar" method="get"><input type="hidden" name="tab" value="log">
+    {{ ui.select('result', ['Verified Fixed', 'Still Vulnerable'], filters.get('result'), 'Any result') }}</form>
+  <div class="table-wrap"><table class="table-x">
+    <thead><tr><th>When</th><th>Finding</th><th>Method</th><th>Result</th><th class="num-cell">Risk before → after</th><th>By</th></tr></thead>
+    <tbody>
+    {% for r in log %}
+      <tr data-href="{{ url_for('findings.detail', finding_id=r.finding_id) }}">
+        <td class="small">{{ r.performed_at|datetime }}</td>
+        <td class="title-cell"><span class="t">{{ r.title }}</span><span class="s">{{ r.finding_id|fref }} · {{ r.hostname }}</span></td>
+        <td class="small">{{ r.method }}{% if r.scan_name %}<div class="text-3">{{ r.scan_name }}</div>{% endif %}</td>
+        <td><span class="badge-x {{ 'st-fixed' if r.result == 'Verified Fixed' else 'prio-P1' }}"><i class="bi bi-{{ 'check2-circle' if r.result == 'Verified Fixed' else 'x-circle' }}"></i>{{ r.result }}</span></td>
+        <td class="num-cell">{{ r.score_before }} → <b>{{ r.score_after }}</b></td><td class="small">{{ r.performed_by }}</td>
+      </tr>
+    {% else %}<tr><td colspan="6">{{ ui.empty('No reassessments recorded.') }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  {% set largs = dict(filters) %}{% set _ = largs.update({'tab': 'log'}) %}
+  {{ ui.pager(lpager, largs) }}
+  {% endif %}
+</div>
+<script type="application/json" id="raData">{{ {'monthly': stats.monthly, 'ba': ba}|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script nonce="{{ csp_nonce }}">VS.page(() => VS.reassessment(VS.data('raData')));</script>{% endblock %}

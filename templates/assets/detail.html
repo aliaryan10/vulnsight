@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}{{ asset.hostname }}{% endblock %}
+{% block content %}
+{% call ui.page_head(asset.hostname, asset.asset_tag ~ ' · ' ~ asset.asset_type ~ ' · ' ~ (asset.operating_system or 'OS unknown'), [('Assets', url_for('assets.index'))]) %}
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('findings.index', asset=asset.id, status='all') }}"><i class="bi bi-bug me-1"></i>All findings</a>
+  {% if can('analyst') %}<a class="btn btn-primary btn-sm" href="{{ url_for('assets.edit', asset_id=asset.id) }}"><i class="bi bi-pencil me-1"></i>Edit context</a>{% endif %}
+{% endcall %}
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3">{{ ui.kpi('Active findings', (summary.active or 0)|num, 'bug', (summary.closed or 0)|num ~ ' verified closed') }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('P1 / P2', (summary.p1 or 0) ~ ' / ' ~ (summary.p2 or 0), 'exclamation-octagon', (summary.kev or 0) ~ ' on known-exploited CVEs', 'critical') }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Total open risk', asset.risk_total|num, 'activity', 'Average for a ' ~ asset.asset_type ~ ': ' ~ (peers[0] or 0)|num, 'accent') }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Highest finding risk', (asset.max_risk or 0)|num(1), 'graph-up', 'Last scanned ' ~ asset.last_scanned|date) }}</div>
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-4">
+    <div class="card-x mb-3"><div class="card-head"><div><h2>Context used by the risk model</h2><p class="hint">Change these and every finding on the asset is rescored.</p></div></div>
+      <div class="card-body-x"><dl class="kv">
+        <dt>Owner</dt><dd>{{ asset.owner_name or '—' }}<div class="small text-3">{{ asset.owner_role }}</div></dd>
+        <dt>Privilege</dt><dd>{{ asset.privilege_level }}</dd>
+        <dt>Business function</dt><dd>{{ asset.business_function }}</dd>
+        <dt>Environment</dt><dd>{{ asset.environment }}</dd>
+        <dt>Criticality</dt><dd>{{ ui.criticality(asset.criticality) }}</dd>
+        <dt>Data sensitivity</dt><dd>{{ asset.data_sensitivity }}</dd>
+        <dt>Exposure</dt><dd>{{ ui.exposure(asset.exposure) }}</dd>
+        <dt>Controls</dt><dd class="d-flex flex-wrap gap-1">{{ ui.control('EDR', asset.ctl_edr) }}{{ ui.control('WAF', asset.ctl_waf) }}{{ ui.control('Segmentation', asset.ctl_segmentation) }}</dd>
+        <dt>IP / site</dt><dd><span class="mono">{{ asset.ip_address or '—' }}</span> · {{ asset.site or '—' }}</dd>
+      </dl>
+      {% if asset.description %}<p class="small text-2 mt-3 mb-0">{{ asset.description }}</p>{% endif %}</div></div>
+
+    <div class="card-x mb-3"><div class="card-head"><h2>Asset factors</h2></div>
+      <div class="card-body-x">
+        {% for label, val, note in [('Business impact', factors.business, 'max(criticality, data) × environment'), ('Exposure', factors.exposure, asset.exposure), ('Access & targeting', factors.access, 'max(privilege, owner role)')] %}
+        <div class="hbar"><span class="lbl" title="{{ note }}">{{ label }}</span><div class="trk"><div class="fil" style="width: {{ 100 * val }}%"></div></div><span class="v">{{ '%.2f'|format(val) }}</span></div>
+        {% endfor %}
+        <div class="small text-3 mt-2">Verified controls remove {{ factors.ded_base|round(1) }} points{% if factors.ded_web %} (+{{ factors.ded_web|round(1) }} on web ports){% endif %}.</div>
+        {% for gtext in factors.gaps %}<div class="gap-note"><i class="bi bi-question-circle me-1"></i>{{ gtext }}</div>{% endfor %}
+      </div></div>
+
+    <div class="card-x"><div class="card-head"><h2>Open services</h2></div>
+      {% if services %}<table class="table-x compact"><thead><tr><th>Port</th><th>Service</th><th>Product</th></tr></thead><tbody>
+        {% for s in services %}<tr><td class="mono">{{ s.port }}/{{ s.protocol }}</td><td>{{ s.service or '—' }}</td><td class="small text-2">{{ s.product or '' }} {{ s.version or '' }}</td></tr>{% endfor %}
+      </tbody></table>{% else %}{{ ui.empty('No services recorded.', 'ethernet') }}{% endif %}</div>
+  </div>
+
+  <div class="col-xl-8">
+    <div class="card-x">
+      <div class="card-head"><h2>Findings on this asset</h2>
+        <div class="d-flex gap-1">{% for k, label in [('active', 'Active'), ('closed', 'Closed'), ('all', 'All')] %}<a class="chip {{ 'on' if show == k }}" href="?show={{ k }}">{{ label }}</a>{% endfor %}</div></div>
+      <div class="table-wrap"><table class="table-x">
+        <thead><tr><th>Finding</th><th>CVSS</th><th>Risk</th><th>Priority</th><th>Status</th><th>Due</th></tr></thead>
+        <tbody>
+        {% for f in findings %}
+          <tr data-href="{{ url_for('findings.detail', finding_id=f.id) }}">
+            <td class="title-cell"><span class="t">{{ f.title }}</span><span class="s"><span class="mono">{{ f.id|fref }} · {{ f.vuln_ref }}</span>{% if f.port %} · port {{ f.port }}{% endif %} {{ ui.kev(f.is_kev) }}{% if f.rules %} <span class="badge-x rule-badge">{{ f.rules }}</span>{% endif %}</span></td>
+            <td>{{ ui.sev_from_cvss(f.cvss_score) }}</td><td>{{ ui.risk(f.risk_score, f.priority) }}</td><td>{{ ui.priority(f.priority) }}</td>
+            <td>{{ ui.status(f.status) }}</td><td class="small">{{ ui.due(f.due_date, f.status) }}</td></tr>
+        {% else %}<tr><td colspan="6">{{ ui.empty('No findings in this view.', 'check2-circle') }}</td></tr>{% endfor %}
+        </tbody></table></div>
+      {{ ui.pager(pager, filters) }}
+    </div>
+  </div>
+</div>
+{% endblock %}
