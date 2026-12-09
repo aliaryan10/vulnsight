@@ -13,6 +13,7 @@ Groups
   TwoFactorTests      TOTP (RFC 6238 vectors), offline QR code, set-up, sign-in, recovery codes, admin view
   AccountSecurityTests persistent lock-out, admin unlock, idle session timeout
   DataExportTests     admin ZIP of CSV files with the full dataset
+  PolishTests         no version number on any page; sign-in panel is one centred group
   SortTests           every sortable header toggles asc / desc, shows an arrow, keeps the sort in the URL and pages
 """
 import csv
@@ -816,6 +817,27 @@ class DataExportTests(unittest.TestCase):
             self.assertIn("DATA_EXPORT", [r[0] for r in conn.execute("SELECT action FROM audit_log")])
             conn.close()
             self.assertIn(login(app, "analyst", "Analyst@123").get("/admin/export-data.zip").status_code, (302, 403))
+        finally:
+            tmp.cleanup()
+
+
+
+class PolishTests(unittest.TestCase):
+    def test_no_version_number_and_centred_sign_in_panel(self):
+        app, tmp = make_app()
+        try:
+            anon = app.test_client()
+            for url in ("/login", "/register"):
+                html = anon.get(url).text
+                self.assertNotIn("2.0", html, url)
+                body = html.split('class="auth-side-body"')[1].split('class="auth-side-foot')[0]
+                self.assertIn("auth-mark", body)
+                self.assertEqual(body.count("<li>"), 3)
+            c = login(app)
+            for url in ("/", "/findings/", "/profile/", "/users"):
+                html = c.get(url).text
+                self.assertNotIn(">VulnSight 2.0<", html, url)
+                self.assertNotRegex(html, r"VulnSight\s+2\.0", url)
         finally:
             tmp.cleanup()
 

@@ -1,5 +1,6 @@
 {# Left panel of the sign-in and request-access pages (hidden on small screens). #}
 <aside class="auth-side" aria-label="{{ APP_NAME }}">
+  <div class="auth-side-body">
   <div class="d-flex align-items-center gap-2">
     <div class="brand-mark auth-mark"><i class="bi bi-shield-lock-fill"></i></div>
     <div><div class="fw-bold fs-5 lh-1">{{ APP_NAME }}</div><div class="auth-side-tag">Risk-based vulnerability management</div></div>
@@ -9,5 +10,6 @@
     <li><i class="bi bi-broadcast-pin"></i><div><b>Threat-intelligence enrichment</b>NVD, FIRST EPSS and the CISA Known Exploited Vulnerabilities catalogue.</div></li>
     <li><i class="bi bi-patch-check"></i><div><b>Verified remediation</b>Assignment, SLA tracking, and closure only after a retest or rescan.</div></li>
   </ul>
+  </div>
   <p class="auth-side-foot mb-0">Information Security · Authorised use only</p>
 </aside>
