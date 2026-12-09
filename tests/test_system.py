@@ -205,20 +205,24 @@ class ImporterTests(unittest.TestCase):
 
     def test_rescan_closes_and_reopens(self):
         base = (b"hostname,title,cve_id,cvss_score\nh1,A,CVE-A,9\nh1,B,CVE-B,7\nh1,C,CVE-C,5\n"
-                b"h2,D,CVE-D,5\n")
+                b"h1,E,CVE-E,6\nh2,D,CVE-D,5\n")
         run_import(self.conn, "base.csv", base, "t", scan_type="baseline")
-        fid_b = self.conn.execute("SELECT f.id FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id "
-                                  "WHERE v.cve_id = 'CVE-B'").fetchone()[0]
-        change_status(self.conn, fid_b, "Fixed", "t")           # claimed fixed, but still present
+
+        def fid(cve):
+            return self.conn.execute("SELECT f.id FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id "
+                                     "WHERE v.cve_id = ?", (cve,)).fetchone()[0]
+        change_status(self.conn, fid("CVE-A"), "Fixed", "t")    # fixed, and gone from the rescan
+        change_status(self.conn, fid("CVE-B"), "Fixed", "t")    # claimed fixed, but still present
         rescan = b"hostname,title,cve_id,cvss_score\nh1,B,CVE-B,7\nh1,C,CVE-C,5\n"
         stats = run_import(self.conn, "re.csv", rescan, "t", scan_type="rescan")
-        st = dict(self.conn.execute("SELECT v.cve_id, f.status FROM findings f JOIN vulnerabilities v "
-                                    "ON v.id = f.vuln_id").fetchall())
-        self.assertEqual(st["CVE-A"], "Closed")     # gone -> verified fixed
-        self.assertEqual(st["CVE-B"], "Open")       # fix failed -> reopened
-        self.assertEqual(st["CVE-C"], "Open")       # still open
-        self.assertEqual(st["CVE-D"], "Open")       # other asset not in rescan scope
-        self.assertEqual((stats["closed"], stats["reopened"]), (1, 1))
+        st = {r[0]: (r[1], r[2]) for r in self.conn.execute(
+            "SELECT v.cve_id, f.status, f.review_flag FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id")}
+        self.assertEqual(st["CVE-A"], ("Closed", None))             # Fixed + gone -> verified fixed
+        self.assertEqual(st["CVE-B"], ("Open", None))               # fix failed -> reopened
+        self.assertEqual(st["CVE-C"], ("Open", None))               # still open, still reported
+        self.assertEqual(st["CVE-E"], ("Open", "Not re-detected"))  # never fixed, gone -> needs review
+        self.assertEqual(st["CVE-D"], ("Open", None))               # other asset not in rescan scope
+        self.assertEqual((stats["closed"], stats["reopened"], stats["needs_review"]), (1, 1, 1))
 
 
 # --------------------------------------------------------------------------- FR2

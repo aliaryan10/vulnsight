@@ -2,13 +2,14 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Reassessment{% endblock %}
 {% block content %}
-{{ ui.page_head('Verification & reassessment', 'A fix only counts once it is verified, by a manual retest or by the next scan. Failed fixes are reopened automatically.') }}
+{{ ui.page_head('Verification & reassessment', 'A fix only counts once it is verified, by a manual retest or by the next scan. Failed fixes are reopened automatically. Open findings a rescan did not report wait for an analyst to review them.') }}
 
 <div class="row g-3 mb-3">
-  <div class="col-6 col-xl-3">{{ ui.kpi('Awaiting verification', qpager.total|num, 'hourglass-split', 'Findings marked Fixed or Retest', 'warning') }}</div>
-  <div class="col-6 col-xl-3">{{ ui.kpi('Verified fixed', stats.verified|num, 'patch-check', stats.risk_removed|num ~ ' risk points removed', 'good') }}</div>
-  <div class="col-6 col-xl-3">{{ ui.kpi('Still vulnerable', stats.failed|num, 'x-octagon', 'Reopened after a failed fix', 'critical') }}</div>
-  <div class="col-6 col-xl-3">{{ ui.kpi('Fix success rate', stats.success_rate, 'bullseye', 'First-time verification pass rate', 'accent', none, '%') }}</div>
+  <div class="col-6 col-xl">{{ ui.kpi('Awaiting verification', qpager.total|num, 'hourglass-split', 'Findings marked Fixed or Retest', 'warning', url_for('remediation.reassessment', tab='queue')) }}</div>
+  <div class="col-6 col-xl">{{ ui.kpi('Verified fixed', stats.verified|num, 'patch-check', stats.risk_removed|num ~ ' risk points removed', 'good', url_for('remediation.reassessment', tab='log', result='Verified Fixed')) }}</div>
+  <div class="col-6 col-xl">{{ ui.kpi('Still vulnerable', stats.failed|num, 'x-octagon', 'Reopened after a failed fix', 'critical', url_for('remediation.reassessment', tab='log', result='Still Vulnerable')) }}</div>
+  <div class="col-6 col-xl">{{ ui.kpi('Not re-detected', rpager.total|num, 'question-diamond', 'Open, missing from a rescan: needs review', 'serious', url_for('remediation.reassessment', tab='review')) }}</div>
+  <div class="col-12 col-xl">{{ ui.kpi('Fix success rate', stats.success_rate, 'bullseye', 'First-time verification pass rate', 'accent', none, '%') }}</div>
 </div>
 
 <div class="row g-3 mb-3">
@@ -31,6 +32,7 @@
 
 <ul class="nav nav-tabs mb-0">
   <li class="nav-item"><a class="nav-link {{ 'active' if tab == 'queue' }}" href="?tab=queue">Verification queue <span class="badge-x tag ms-1">{{ qpager.total|num }}</span></a></li>
+  <li class="nav-item"><a class="nav-link {{ 'active' if tab == 'review' }}" href="?tab=review">Needs review <span class="badge-x {{ 'review-badge' if rpager.total else 'tag' }} ms-1">{{ rpager.total|num }}</span></a></li>
   <li class="nav-item"><a class="nav-link {{ 'active' if tab == 'log' }}" href="?tab=log">Reassessment log <span class="badge-x tag ms-1">{{ stats.total|num }}</span></a></li>
 </ul>
 <div class="card-x" style="border-top-left-radius:0">
@@ -54,6 +56,24 @@
     </tbody></table></div>
   {% set qargs = dict(filters) %}{% set _ = qargs.update({'tab': 'queue'}) %}
   {{ ui.pager(qpager, qargs) }}
+  {% elif tab == 'review' %}
+  <div class="result-note">Open or In Progress findings that a rescan of their asset did not report. They were never marked fixed, so their absence may be a scanner false negative. Confirm closure if the fix is confirmed; otherwise keep them open.</div>
+  <div class="table-wrap"><table class="table-x">
+    <thead><tr><th>{{ ui.sort_link('Finding', 'finding', filters, rsort) }}</th><th>{{ ui.sort_link('Asset', 'asset', filters, rsort) }}</th><th>{{ ui.sort_link('Risk', 'risk', filters, rsort) }}</th><th>{{ ui.sort_link('Status', 'status', filters, rsort) }}</th><th>{{ ui.sort_link('Evidence (rescan)', 'scan', filters, rsort) }}</th>{% if can('analyst') %}<th>Decision</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for f in review %}
+      <tr>
+        <td class="title-cell"><a class="t" href="{{ url_for('findings.detail', finding_id=f.id) }}">{{ f.title }}</a><span class="s mono">{{ f.id|fref }} · {{ f.vuln_ref }}{% if f.port %} · port {{ f.port }}{% endif %}</span></td>
+        <td class="small">{{ f.hostname }}<div class="text-3 mono">{{ f.ip_address }}</div></td>
+        <td>{{ ui.risk(f.risk_score, f.priority) }}</td>
+        <td>{{ ui.status(f.status) }}<div class="small text-3">{{ f.assigned_to or '' }}</div></td>
+        <td class="small">Not reported by <b>{{ f.scan_name or 'a rescan' }}</b>{% if f.scan_source %} ({{ f.scan_source }}){% endif %}<div class="text-3">{{ f.review_since|datetime }}</div></td>
+        {% if can('analyst') %}<td>{{ ui.review_actions(f.id, compact=true) }}</td>{% endif %}
+      </tr>
+    {% else %}<tr><td colspan="6">{{ ui.empty('No findings are waiting for review.', 'check2-all') }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  {% set rargs = dict(filters) %}{% set _ = rargs.update({'tab': 'review'}) %}
+  {{ ui.pager(rpager, rargs) }}
   {% else %}
   <form class="filter-bar" method="get"><input type="hidden" name="tab" value="log">
     {% for k in ['sort', 'dir'] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}

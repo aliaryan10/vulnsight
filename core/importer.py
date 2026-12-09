@@ -22,8 +22,11 @@ How a scanner row becomes a finding
 Import modes
   * import / baseline : new findings are added, existing ones refreshed.
   * rescan            : REASSESSMENT. For every asset in the file:
-                        - active finding no longer reported -> Verified Fixed (Closed)
-                        - remediated finding still reported  -> Still Vulnerable (reopened)
+                        - Fixed / Retest finding no longer reported   -> Verified Fixed (Closed)
+                        - Open / In Progress finding no longer reported -> stays open, flagged
+                          "Not re-detected - needs review" with the scan as evidence (scanners
+                          miss things; an analyst confirms closure or keeps it open)
+                        - remediated finding still reported            -> Still Vulnerable (reopened)
 
 Lab network
   * any host whose address is in config LAB_SUBNETS, from any source (Nmap, Greenbone/OpenVAS, CSV,
@@ -51,7 +54,7 @@ from . import reference as ref
 from . import risk_engine
 from .cvss import base_score, severity as cvss_severity
 from .database import bump_data_version, now_iso
-from .workflow import ACTIVE_STATUSES, verify_finding
+from .workflow import flag_not_redetected, verify_finding
 
 TRUE_VALUES = {"1", "true", "yes", "y", "t"}
 
@@ -247,7 +250,9 @@ def upsert_finding(conn, asset_id: int, vuln_id: int, data: dict, scan_id: int, 
     existing = conn.execute("SELECT id, status FROM findings WHERE asset_id = ? AND vuln_id = ? AND port = ?",
                             (asset_id, vuln_id, port)).fetchone()
     if existing:
-        conn.execute("UPDATE findings SET last_seen = ?, scan_id = COALESCE(scan_id, ?), updated_at = ? WHERE id = ?",
+        # reported again: any "not re-detected" flag from an earlier rescan no longer applies
+        conn.execute("UPDATE findings SET last_seen = ?, scan_id = COALESCE(scan_id, ?), updated_at = ?, "
+                     "review_flag = NULL, review_scan_id = NULL, review_since = NULL WHERE id = ?",
                      (when, scan_id, when, existing["id"]))
         if existing["status"] in ("Fixed", "Retest", "Closed"):
             return existing["id"], "redetected"
@@ -481,7 +486,7 @@ def run_import(conn, filename: str, raw: bytes, user: str, scan_type: str = "imp
     scan_id = cur.lastrowid
     stats = {"scan_id": scan_id, "source": source, "assets_new": 0, "vulns_new": 0, "services": 0,
              "total": 0, "new": 0, "updated": 0, "closed": 0, "reopened": 0, "errors": [],
-             "assets_total": len(parsed["assets"]), "exposure_changed": 0, "linked": 0}
+             "assets_total": len(parsed["assets"]), "exposure_changed": 0, "linked": 0, "needs_review": 0}
     touched_assets, new_vulns = set(), set()
     try:
         created_ids = set()
@@ -541,18 +546,24 @@ def run_import(conn, filename: str, raw: bytes, user: str, scan_type: str = "imp
                            evidence=f"Re-detected by {source} scan #{scan_id}", scan_id=scan_id,
                            when=when, commit=False)
             stats["reopened"] += 1
-        # Rescan: an active issue that is no longer reported -> verified fixed
+        # Rescan: an issue that is no longer reported on an asset in the file
+        #   reported fixed (Fixed / Retest)  -> verified fixed and closed
+        #   never reported fixed (Open / In Progress) -> stays open, flagged for analyst review
         if scan_type == "rescan" and scanned_assets:
             marks = ",".join("?" * len(scanned_assets))
-            gone = conn.execute(f"SELECT id FROM findings WHERE asset_id IN ({marks}) AND status IN "
-                                f"({','.join('?' * len(ACTIVE_STATUSES))})",
-                                (*scanned_assets, *ACTIVE_STATUSES)).fetchall()
+            gone = conn.execute(f"SELECT id, status FROM findings WHERE asset_id IN ({marks}) AND status IN "
+                                "('Open', 'In Progress', 'Fixed', 'Retest')", tuple(scanned_assets)).fetchall()
             for row in gone:
-                if row["id"] not in touched:
+                if row["id"] in touched:
+                    continue
+                if row["status"] in ("Fixed", "Retest"):
                     verify_finding(conn, row["id"], still_vulnerable=False, user=user, method="Rescan",
                                    evidence=f"Not detected by {source} rescan #{scan_id}", scan_id=scan_id,
                                    when=when, commit=False)
                     stats["closed"] += 1
+                else:
+                    flag_not_redetected(conn, row["id"], scan_id, source, user, when)
+                    stats["needs_review"] += 1
 
         # Score: refresh factors of new/changed assets and vulnerabilities, then the findings
         all_assets = touched_assets | scanned_assets
@@ -570,8 +581,9 @@ def run_import(conn, filename: str, raw: bytes, user: str, scan_type: str = "imp
         conn.execute(f"UPDATE assets SET last_scanned = ? WHERE id IN ({','.join('?' * len(seen)) or 'NULL'})",
                      (when, *seen))
         conn.execute("UPDATE scans SET records_total = ?, records_new = ?, records_updated = ?, records_closed = ?, "
-                     "records_reopened = ?, notes = ? WHERE id = ?",
+                     "records_reopened = ?, records_review = ?, notes = ? WHERE id = ?",
                      (stats["total"], stats["new"], stats["updated"], stats["closed"], stats["reopened"],
+                      stats["needs_review"],
                       f"{stats['assets_new']} new assets, {stats['vulns_new']} new vulnerabilities, "
                       f"{stats['services']} services"
                       + (f", {stats['exposure_changed']} exposure changes, {stats['linked']} findings linked"

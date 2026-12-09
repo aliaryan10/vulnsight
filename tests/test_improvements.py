@@ -406,7 +406,12 @@ class ScanComparisonTests(unittest.TestCase):
         cls.app, cls.tmp = make_app()
         conn = database.connect(cls.app.config["DATABASE"])
         run_import(conn, "base.csv", b"hostname,title,cve_id,cvss_score\nh1,A,CVE-A,9.8\nh1,B,CVE-B,7.5\n"
-                   b"h1,C,CVE-C,5.0\n", "t", scan_type="baseline", scan_name="Base", when="2026-01-01 08:00:00")
+                   b"h1,C,CVE-C,5.0\nh1,E,CVE-E,6.5\n", "t", scan_type="baseline", scan_name="Base",
+                   when="2026-01-01 08:00:00")
+        from core.workflow import change_status
+        for cve in ("CVE-A", "CVE-C"):                               # remediated before the rescan
+            change_status(conn, conn.execute("SELECT f.id FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id "
+                                             "WHERE v.cve_id = ?", (cve,)).fetchone()[0], "Fixed", "t")
         run_import(conn, "re.csv", b"hostname,title,cve_id,cvss_score\nh1,B,CVE-B,7.5\nh1,D,CVE-D,6.1\n",
                    "t", scan_type="rescan", scan_name="Rescan", when="2026-02-01 08:00:00")
         conn.close()
@@ -421,11 +426,12 @@ class ScanComparisonTests(unittest.TestCase):
         r = comparison.compare(conn, 1, 2, 1)                       # given in the wrong order
         conn.close()
         self.assertTrue(r["swapped"])
-        self.assertEqual(r["n"], {"fixed": 2, "still": 1, "new": 1})
+        self.assertEqual(r["n"], {"fixed": 2, "still": 1, "review": 1, "new": 1})
         names = {g: sorted(x["vuln_ref"] for x in r["rows"][g]) for g in r["rows"]}
-        self.assertEqual(names, {"fixed": ["CVE-A", "CVE-C"], "still": ["CVE-B"], "new": ["CVE-D"]})
+        self.assertEqual(names, {"fixed": ["CVE-A", "CVE-C"], "still": ["CVE-B"], "review": ["CVE-E"],
+                                 "new": ["CVE-D"]})
         self.assertLess(r["risk_after"], r["risk_before"])
-        self.assertEqual(sum(v["before"] for v in r["by_priority"].values()), 3)
+        self.assertEqual(sum(v["before"] for v in r["by_priority"].values()), 4)
 
     def test_page_and_csv(self):
         c = login(self.app)

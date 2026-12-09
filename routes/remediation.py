@@ -5,7 +5,8 @@ from core import analytics
 from core import reference as ref
 from core.database import get_db
 from core.security import audit, login_required, role_required
-from core.workflow import ALLOWED_TRANSITIONS, STATUSES, WorkflowError, change_status, verify_finding
+from core.workflow import (ALLOWED_TRANSITIONS, STATUSES, WorkflowError, change_status, resolve_review,
+                           verify_finding)
 from routes import Sort, paginate
 
 bp = Blueprint("remediation", __name__, url_prefix="/remediation")
@@ -17,6 +18,8 @@ WORKLOAD_SORTS = {"team": ("team", "asc"), "open": ("open", "desc"), "p1": ("p1"
                   "overdue": ("overdue", "desc")}
 QUEUE_SORTS = {"finding": ("f.id", "asc"), "asset": ("a.hostname", "asc"), "risk": ("f.risk_score", "desc"),
                "status": ("f.status", "desc"), "waiting": ("f.fixed_at", "asc", True)}
+REVIEW_SORTS = {"finding": ("f.id", "asc"), "asset": ("a.hostname", "asc"), "risk": ("f.risk_score", "desc"),
+                "status": ("f.status", "asc"), "scan": ("f.review_since", "desc")}
 LOG_SORTS = {"when": ("r.performed_at", "desc"), "finding": ("r.finding_id", "asc"), "method": ("r.method", "asc"),
              "result": ("r.result", "asc"), "risk": ("r.score_before", "desc"), "by": ("r.performed_by", "asc")}
 
@@ -101,6 +104,14 @@ def reassessment():
     tab = request.args.get("tab", "queue")
     qsort = Sort(QUEUE_SORTS, "risk", tiebreak="f.id")
     lsort = Sort(LOG_SORTS, "when", tiebreak="r.id")
+    rsort = Sort(REVIEW_SORTS, "risk", tiebreak="f.id")
+    review, rpager = paginate(
+        conn, f"""SELECT f.id, f.status, f.priority, f.risk_score, f.port, f.assigned_to, f.review_since,
+                         v.title, v.vuln_ref, a.hostname, a.ip_address, s.name AS scan_name, s.source AS scan_source
+                    FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id JOIN assets a ON a.id = f.asset_id
+                    LEFT JOIN scans s ON s.id = f.review_scan_id
+                   WHERE f.review_flag IS NOT NULL ORDER BY {rsort.sql}""",
+        "SELECT COUNT(*) FROM findings WHERE review_flag IS NOT NULL", [], 15)
     queue, qpager = paginate(
         conn, f"""SELECT f.id, f.status, f.priority, f.risk_score, f.fixed_at, f.assigned_to, f.reopen_count,
                         v.title, v.vuln_ref, a.hostname, a.ip_address,
@@ -118,7 +129,8 @@ def reassessment():
         f"SELECT COUNT(*) FROM reassessments r {cond}", [result] if cond else [], 15)
     return render_template("remediation/reassessment.html", queue=queue, qpager=qpager, log=log, lpager=lpager,
                            stats=analytics.reassessment_stats(conn), ba=analytics.before_after(conn),
-                           tab=tab, filters=request.args, qsort=qsort, lsort=lsort)
+                           tab=tab, filters=request.args, qsort=qsort, lsort=lsort, rsort=rsort,
+                           review=review, rpager=rpager)
 
 
 @bp.route("/<int:finding_id>/verify", methods=["POST"])
@@ -140,3 +152,22 @@ def verify(finding_id):
               "success" if new_status == "Closed" else "warning")
     nxt = request.form.get("next", "")
     return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("remediation.reassessment"))
+
+
+@bp.route("/<int:finding_id>/review", methods=["POST"])
+@role_required("analyst")
+def review(finding_id):
+    """Decide on an open finding that a rescan did not re-detect: confirm closure or keep it open."""
+    action = request.form.get("action")
+    note = request.form.get("note", "").strip()[:300] or None
+    try:
+        status = resolve_review(get_db(), finding_id, action, g.user["username"], note)
+    except WorkflowError as exc:
+        flash(str(exc), "danger")
+    else:
+        audit("REVIEW", f"finding {finding_id}: {'closure confirmed' if action == 'close' else 'kept open'}")
+        flash("Closure confirmed: finding verified fixed and closed." if status == "Closed"
+              else "Kept open: the finding stays active.", "success")
+    nxt = request.form.get("next", "")
+    return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//")
+                    else url_for("remediation.reassessment", tab="review"))

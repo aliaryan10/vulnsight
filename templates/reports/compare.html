@@ -31,10 +31,11 @@
   {% if r.swapped %}The scans were swapped so that A is the earlier one.{% endif %}</p>
 
 <div class="row g-3 mb-3">
-  <div class="col-6 col-xl-3">{{ ui.kpi('Fixed (gone)', r.n.fixed|num, 'check2-circle', 'Present in A, not in B', 'good') }}</div>
-  <div class="col-6 col-xl-3">{{ ui.kpi('Still open', r.n.still|num, 'hourglass', 'Present in both scans', 'warning') }}</div>
-  <div class="col-6 col-xl-3">{{ ui.kpi('New', r.n.new|num, 'plus-circle', 'Present in B only', 'critical') }}</div>
-  <div class="col-6 col-xl-3">{{ ui.kpi('Total risk', r.risk_before|num ~ ' → ' ~ r.risk_after|num, 'graph-down',
+  <div class="col-6 col-xl">{{ ui.kpi('Fixed (gone)', r.n.fixed|num, 'check2-circle', 'Present in A, not in B', 'good') }}</div>
+  <div class="col-6 col-xl">{{ ui.kpi('Still open', r.n.still|num, 'hourglass', 'Present in both scans', 'warning') }}</div>
+  <div class="col-6 col-xl">{{ ui.kpi('Needs review', r.n.review|num, 'question-diamond', 'Open, but scan B did not report it', '') }}</div>
+  <div class="col-6 col-xl">{{ ui.kpi('New', r.n.new|num, 'plus-circle', 'Present in B only', 'critical') }}</div>
+  <div class="col-12 col-xl">{{ ui.kpi('Total risk', r.risk_before|num ~ ' → ' ~ r.risk_after|num, 'graph-down',
       ('No findings in scan A' if r.risk_change_pct is none else ('%+.1f'|format(r.risk_change_pct)) ~ '% (' ~ r.n_before ~ ' → ' ~ r.n_after ~ ' findings)'), 'accent') }}</div>
 </div>
 
@@ -42,16 +43,16 @@
   {% for title, table, keys in [('By priority', r.by_priority, priorities), ('By CVSS severity', r.by_severity, severities)] %}
   <div class="col-xl-6"><div class="card-x h-100"><div class="card-head"><h2>{{ title }}</h2></div>
     <div class="table-wrap"><table class="table-x compact">
-      <thead><tr><th></th><th class="num-cell">Before (A)</th><th class="num-cell">Fixed</th><th class="num-cell">Still open</th><th class="num-cell">New</th><th class="num-cell">After (B)</th></tr></thead>
+      <thead><tr><th></th><th class="num-cell">Before (A)</th><th class="num-cell">Fixed</th><th class="num-cell">Still open</th><th class="num-cell">Needs review</th><th class="num-cell">New</th><th class="num-cell">After (B)</th></tr></thead>
       <tbody>{% for k in keys %}{% set c = table[k] %}{% if c.before or c.after or k in priorities %}
         <tr><td>{{ ui.priority(k) if k in priorities else k }}</td><td class="num-cell">{{ c.before }}</td><td class="num-cell">{{ c.fixed }}</td>
-          <td class="num-cell">{{ c.still }}</td><td class="num-cell">{{ c.new }}</td><td class="num-cell fw-semibold">{{ c.after }}</td></tr>{% endif %}{% endfor %}</tbody>
+          <td class="num-cell">{{ c.still }}</td><td class="num-cell">{{ c.review }}</td><td class="num-cell">{{ c.new }}</td><td class="num-cell fw-semibold">{{ c.after }}</td></tr>{% endif %}{% endfor %}</tbody>
     </table></div></div></div>
   {% endfor %}
 </div>
 
 {% for key, label in groups %}
-<div class="card-x mb-3"><div class="card-head"><h2>{{ label }}</h2><span class="small text-3">{{ r.n[key] }} finding{{ '' if r.n[key] == 1 else 's' }}</span></div>
+<div class="card-x mb-3"><div class="card-head"><div><h2>{{ label }}</h2>{% if key == 'review' %}<p class="hint">Open findings that scan B did not report. They stay open until an analyst confirms the fix or keeps them open (Reassessment → Needs review).</p>{% endif %}</div><span class="small text-3">{{ r.n[key] }} finding{{ '' if r.n[key] == 1 else 's' }}</span></div>
   {% if r.rows[key] %}<div class="table-wrap"><table class="table-x compact">
     <thead><tr><th>ID</th><th>Vulnerability</th><th>CVSS</th><th>Risk</th><th>Priority</th><th>Status now</th></tr></thead>
     <tbody>{% for f in r.rows[key][:200] %}<tr data-href="{{ url_for('findings.detail', finding_id=f.id) }}">

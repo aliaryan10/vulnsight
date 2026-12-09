@@ -44,6 +44,20 @@
   {% else %}<span class="badge-x tag" title="Imported file">Imported</span>{% endif %}
 {%- endmacro %}
 
+{# Open finding that a rescan did not report: waits for an analyst to confirm closure or keep it open. #}
+{% macro review_badge(flag) -%}
+  {% if flag %}<span class="badge-x review-badge" title="Not re-detected by the last rescan. An analyst must confirm the fix or keep it open."><i class="bi bi-question-diamond"></i>Needs review</span>{% endif %}
+{%- endmacro %}
+
+{% macro review_actions(finding_id, compact=false) -%}
+  <form method="post" action="{{ url_for('remediation.review', finding_id=finding_id) }}" class="d-inline-flex flex-wrap gap-1 align-items-center">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+    {% if not compact %}<input class="form-control form-control-sm w-auto" name="note" placeholder="Note (optional)" aria-label="Review note">{% endif %}
+    <button class="btn btn-sm btn-success" name="action" value="close" title="The fix is confirmed: close as verified fixed"><i class="bi bi-check2-circle me-1"></i>Confirm closure</button>
+    <button class="btn btn-sm btn-outline-secondary" name="action" value="keep" title="Scanner false negative: keep the finding open"><i class="bi bi-arrow-counterclockwise me-1"></i>Keep open</button>
+  </form>
+{%- endmacro %}
+
 {% macro exposure(e) -%}
   {% set icons = {'Internet-facing': 'globe2', 'DMZ': 'bricks', 'Internal': 'building', 'Isolated': 'shield-slash'} %}
   <span class="badge-x tag"><i class="bi bi-{{ icons.get(e, 'circle') }}"></i>{{ e }}</span>

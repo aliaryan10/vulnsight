@@ -4,6 +4,7 @@ tests/test_round3.py - Tests for the third improvement round (run: python -m uni
 Groups
   ExportTests         every CSV / JSON export downloads completely (streamed from its own connection)
   LabSubnetTests      LAB_SUBNETS applies to every import source and the asset form
+  RescanReviewTests   rescan outcomes: verified fixed / still vulnerable / not re-detected - needs review
   SortTests           every sortable header toggles asc / desc, shows an arrow, keeps the sort in the URL and pages
 """
 import csv
@@ -214,6 +215,113 @@ class LabSubnetTests(unittest.TestCase):
             conn.close()
         finally:
             tmp.cleanup()
+
+
+
+BASE = (b"hostname,ip_address,title,cve_id,cvss_score,port\n"
+        b"h1,10.1.1.1,A fixed and gone,CVE-1-A,9.8,21\n"
+        b"h1,10.1.1.1,B fixed but still there,CVE-1-B,7.5,22\n"
+        b"h1,10.1.1.1,C open and still there,CVE-1-C,5.0,23\n"
+        b"h1,10.1.1.1,D open and missing,CVE-1-D,6.5,8009\n"
+        b"h2,10.1.1.2,E other host,CVE-1-E,5.0,80\n")
+RESCAN = (b"hostname,ip_address,title,cve_id,cvss_score,port\n"
+          b"h1,10.1.1.1,B fixed but still there,CVE-1-B,7.5,22\n"
+          b"h1,10.1.1.1,C open and still there,CVE-1-C,5.0,23\n")
+
+
+class RescanReviewTests(unittest.TestCase):
+    def setUp(self):
+        self.app, self.tmp = make_app()
+        self.conn = database.connect(self.app.config["DATABASE"])
+        run_import(self.conn, "base.csv", BASE, "t", scan_type="baseline")
+        from core.workflow import change_status
+        for cve in ("CVE-1-A", "CVE-1-B"):
+            change_status(self.conn, self.fid(cve), "Fixed", "t")
+
+    def tearDown(self):
+        self.conn.close()
+        self.tmp.cleanup()
+
+    def fid(self, cve):
+        return self.conn.execute("SELECT f.id FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id "
+                                 "WHERE v.cve_id = ?", (cve,)).fetchone()[0]
+
+    def state(self, cve):
+        return tuple(self.conn.execute("SELECT status, review_flag FROM findings WHERE id = ?",
+                                       (self.fid(cve),)).fetchone())
+
+    def test_three_outcomes(self):
+        stats = run_import(self.conn, "re.csv", RESCAN, "t", scan_type="rescan")
+        self.assertEqual((stats["closed"], stats["reopened"], stats["needs_review"]), (1, 1, 1))
+        self.assertEqual(self.state("CVE-1-A"), ("Closed", None))
+        self.assertEqual(self.state("CVE-1-B"), ("Open", None))
+        self.assertEqual(self.state("CVE-1-C"), ("Open", None))
+        self.assertEqual(self.state("CVE-1-D"), ("Open", "Not re-detected"))
+        self.assertEqual(self.state("CVE-1-E"), ("Open", None))                 # host not in the rescan
+        scan = self.conn.execute("SELECT records_closed, records_reopened, records_review FROM scans "
+                                 "WHERE id = ?", (stats["scan_id"],)).fetchone()
+        self.assertEqual(tuple(scan), (1, 1, 1))
+        # the flag points at the rescan as evidence and is in the history
+        row = self.conn.execute("SELECT review_scan_id FROM findings WHERE id = ?", (self.fid("CVE-1-D"),)).fetchone()
+        self.assertEqual(row[0], stats["scan_id"])
+        note = self.conn.execute("SELECT note FROM remediation_history WHERE finding_id = ? ORDER BY id DESC",
+                                 (self.fid("CVE-1-D"),)).fetchone()[0]
+        self.assertIn("needs review", note)
+
+    def test_import_mode_does_not_flag(self):
+        stats = run_import(self.conn, "re.csv", RESCAN, "t", scan_type="import")
+        self.assertEqual((stats["closed"], stats["needs_review"]), (0, 0))
+        self.assertEqual(self.state("CVE-1-D"), ("Open", None))
+
+    def test_flag_clears_when_reported_again(self):
+        run_import(self.conn, "re.csv", RESCAN, "t", scan_type="rescan")
+        run_import(self.conn, "base.csv", BASE, "t", scan_type="rescan")
+        self.assertEqual(self.state("CVE-1-D"), ("Open", None))
+
+    def test_confirm_and_keep(self):
+        from core.workflow import WorkflowError, resolve_review
+        run_import(self.conn, "re.csv", RESCAN, "t", scan_type="rescan")
+        d = self.fid("CVE-1-D")
+        self.assertEqual(resolve_review(self.conn, d, "keep", "analyst", "service was down"), "Open")
+        self.assertEqual(self.state("CVE-1-D"), ("Open", None))
+        with self.assertRaises(WorkflowError):                                    # nothing left to review
+            resolve_review(self.conn, d, "close", "analyst")
+        run_import(self.conn, "re.csv", RESCAN, "t", scan_type="rescan")          # missing again
+        self.assertEqual(resolve_review(self.conn, d, "close", "analyst"), "Closed")
+        r = self.conn.execute("SELECT method, result, evidence FROM reassessments WHERE finding_id = ? "
+                              "ORDER BY id DESC", (d,)).fetchone()
+        self.assertEqual((r[0], r[1]), ("Rescan", "Verified Fixed"))
+        self.assertIn("closure confirmed by analyst", r[2])
+
+    def test_web_flow(self):
+        c = login(self.app)
+        r = c.post("/import/", data={"csrf_token": csrf(c, "/import/"), "scan_type": "rescan",
+                                     "file": (io.BytesIO(RESCAN), "re.csv")}, content_type="multipart/form-data")
+        self.assertEqual(r.status_code, 302)
+        html = c.get("/import/").text
+        self.assertIn("Import result", html)
+        for label in ("Verified fixed", "Still vulnerable", "Not re-detected"):
+            self.assertIn(label, html)
+        self.assertIn("not re-detected – needs review", html)                    # the flash message
+        page = c.get("/remediation/reassessment?tab=review").text
+        self.assertIn("D open and missing", page)
+        self.assertIn('value="close"', page)
+        d = self.fid("CVE-1-D")
+        self.assertIn("Not re-detected – needs review", c.get(f"/findings/{d}").text)
+        self.assertIn("D open and missing", c.get("/findings/?review=1").text)
+        self.assertNotIn("C open and still there", c.get("/findings/?review=1").text)
+        r = c.post(f"/remediation/{d}/review", data={"csrf_token": csrf(c, "/remediation/reassessment"),
+                                                    "action": "close"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.state("CVE-1-D"), ("Closed", None))
+
+    def test_viewer_cannot_review(self):
+        run_import(self.conn, "re.csv", RESCAN, "t", scan_type="rescan")
+        v = login(self.app, "viewer", "Viewer@123")
+        self.assertNotIn('value="close"', v.get("/remediation/reassessment?tab=review").text)
+        r = v.post(f"/remediation/{self.fid('CVE-1-D')}/review", data={"csrf_token": csrf(v), "action": "close"})
+        self.assertIn(r.status_code, (302, 403))
+        self.assertEqual(self.state("CVE-1-D"), ("Open", "Not re-detected"))
 
 
 if __name__ == "__main__":

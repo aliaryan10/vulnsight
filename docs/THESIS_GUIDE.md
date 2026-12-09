@@ -255,6 +255,16 @@ stateDiagram-v2
 
 A finding can **only** reach *Closed* through `verify_finding()`: a manual retest or a rescan that no longer reports it. Every change is written to `remediation_history`.
 
+A rescan of an asset has three outcomes for that asset's active findings:
+
+| Finding before the rescan | Reported again? | Outcome |
+|---|---|---|
+| Fixed or Retest | no | **Verified fixed**: closed with a Rescan reassessment |
+| any active status | yes | **Still vulnerable**: a Fixed/Retest finding is reopened |
+| Open or In Progress | no | **Not re-detected – needs review**: stays open, flagged with the rescan as evidence |
+
+The third case matters because a scanner can miss a vulnerability that is still there (a false negative). An analyst reviews the flagged findings on the Reassessment page (*Needs review* tab) and either confirms closure or keeps the finding open. A later scan that reports the finding again clears the flag.
+
 ## 5. Dataset (`scripts/generate_dataset.py`, `scripts/seed_demo.py`)
 
 | | Count | Notes |
@@ -301,6 +311,7 @@ Run with `python -m unittest -v`. All **69 tests** pass (38 in `tests/test_syste
 | CvssTests (2) | known vectors; **all 1,000 catalogue CVEs reproduce their NVD score** | FR2 |
 | WorkflowTests (5) | path to Closed, cannot close without verification, invalid jump blocked, reopen on failure, history logged | FR5, FR7 |
 | ImporterTests (6) | CSV detection, de-duplication, OpenVAS and Nmap parsing, **XXE blocked**, rescan closes and reopens | FR1, FR7 |
+| RescanReviewTests (6) | the three rescan outcomes and counts, review confirm / keep, flag cleared on re-detection, web flow, viewer cannot review | FR7 |
 | EnrichmentTests (2) | NVD API 2.0 and KEV parsing | FR2 |
 | WebSecurityTests (9) | login required, wrong password, CSRF, viewer gets 403, headers, all pages load, **exact finding-ID search**, registration needs approval, calculator API | Security, FR4, FR6 |
 | SignInPageTests (3) | monitoring notice, no demo accounts on the page, request-access page matches, default accounts in the README | Security |

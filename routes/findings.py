@@ -105,11 +105,13 @@ def build_filters(args):
         where.append("f.gaps > 0")
     if args.get("rules") == "1":
         where.append("f.rules IS NOT NULL")
+    if args.get("review") == "1":
+        where.append("f.review_flag IS NOT NULL")
     return ("WHERE " + " AND ".join(where)) if where else "", params
 
 
 SELECT = """SELECT f.id, f.status, f.priority, f.risk_score, f.cvss_score, f.is_kev, f.due_date, f.first_seen,
-                   f.assigned_to, f.port, f.gaps, f.rules,
+                   f.assigned_to, f.port, f.gaps, f.rules, f.review_flag,
                    a.id AS asset_id, a.hostname, a.asset_tag, a.ip_address, a.exposure, a.owner_role, a.device_class,
                    v.id AS vuln_id, v.vuln_ref, v.title, v.source, v.cve_id
               FROM findings f JOIN assets a ON a.id = f.asset_id JOIN vulnerabilities v ON v.id = f.vuln_id"""
@@ -172,6 +174,8 @@ def detail(finding_id):
     reassess = conn.execute("SELECT r.*, s.name AS scan_name FROM reassessments r LEFT JOIN scans s ON s.id = r.scan_id "
                             "WHERE r.finding_id = ? ORDER BY performed_at DESC", (finding_id,)).fetchall()
     scan = conn.execute("SELECT * FROM scans WHERE id = ?", (f["scan_id"],)).fetchone() if f["scan_id"] else None
+    review_scan = (conn.execute("SELECT * FROM scans WHERE id = ?", (f["review_scan_id"],)).fetchone()
+                   if f["review_scan_id"] else None)
     service = conn.execute("SELECT * FROM services WHERE asset_id = ? AND port = ? AND protocol = ?",
                            (f["asset_id"], f["port"], f["protocol"] or "tcp")).fetchone() if f["port"] else None
     same_vuln = conn.execute(
@@ -188,7 +192,7 @@ def detail(finding_id):
         ("access", f"max({a['privilege_level']} privilege, {a['owner_role']})", af.access),
         ("controls", controls_text(a, f["port"]), None),
     ]
-    return render_template("findings/detail.html", f=f, a=a, v=v, history=history, reassess=reassess, scan=scan,
+    return render_template("findings/detail.html", f=f, a=a, v=v, history=history, reassess=reassess, scan=scan, review_scan=review_scan,
                            service=service,
                            same_vuln=same_vuln, explanation=explanation, budget=budget, components=COMPONENTS,
                            rule_text=RULE_TEXT, gaps=af.gaps + vf.gaps, model=model, vector=explain_vector(v["cvss_vector"]),

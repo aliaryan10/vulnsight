@@ -3,6 +3,28 @@
 {% block title %}Import Center{% endblock %}
 {% block content %}
 {{ ui.page_head('Import Center', 'Bring in scan results and asset inventories. Every import is matched to existing assets and vulnerabilities, scored, and logged.') }}
+{% if result %}
+<div class="card-x mb-3" id="importResult"><div class="card-head"><div><h2>Import result</h2><p class="hint">{{ result.filename }} · {{ result.source }} · {{ result.scan_type }}</p></div>
+  <a class="small" href="{{ url_for('reports.compare') }}">Compare scans</a></div>
+  <div class="card-body-x"><div class="row g-3">
+  {% if result.scan_type == 'rescan' %}
+    <div class="col-6 col-xl-3">{{ ui.kpi('Verified fixed', result.closed|num, 'patch-check', 'Fixed / Retest and not reported: closed', 'good', url_for('remediation.reassessment', tab='log', result='Verified Fixed')) }}</div>
+    <div class="col-6 col-xl-3">{{ ui.kpi('Still vulnerable', result.reopened|num, 'x-octagon', 'Marked fixed but still reported: reopened', 'critical', url_for('remediation.reassessment', tab='log', result='Still Vulnerable')) }}</div>
+    <div class="col-6 col-xl-3">{{ ui.kpi('Not re-detected', result.needs_review|num, 'question-diamond', 'Still open, never marked fixed: needs review', 'serious', url_for('remediation.reassessment', tab='review')) }}</div>
+    <div class="col-6 col-xl-3">{{ ui.kpi('Findings reported', result.total|num, 'list-check', result.new|num ~ ' new, ' ~ result.updated|num ~ ' unchanged', 'accent') }}</div>
+  {% elif result.source == 'Nmap' %}
+    <div class="col-6 col-xl-3">{{ ui.kpi('Hosts', result.assets_total|num, 'hdd-network', result.assets_new|num ~ ' new') }}</div>
+    <div class="col-6 col-xl-3">{{ ui.kpi('Open services', result.services|num, 'ethernet') }}</div>
+    <div class="col-6 col-xl-3">{{ ui.kpi('Exposure changes', result.exposure_changed|num, 'globe2') }}</div>
+    <div class="col-6 col-xl-3">{{ ui.kpi('Findings linked', result.linked|num, 'link-45deg', 'Port matched to an open service') }}</div>
+  {% else %}
+    <div class="col-6 col-xl-3">{{ ui.kpi('Findings', result.total|num, 'list-check', result.new|num ~ ' new, ' ~ result.updated|num ~ ' updated', 'accent') }}</div>
+    <div class="col-6 col-xl-3">{{ ui.kpi('Assets', result.assets_total|num if result.assets_total else '—', 'hdd-network', result.assets_new|num ~ ' new') }}</div>
+    <div class="col-6 col-xl-3">{{ ui.kpi('New vulnerabilities', result.vulns_new|num, 'journal-plus') }}</div>
+    <div class="col-6 col-xl-3">{{ ui.kpi('Still vulnerable', result.reopened|num, 'x-octagon', 'Remediated findings reported again', 'critical') }}</div>
+  {% endif %}
+  </div></div></div>
+{% endif %}
 <div class="row g-3 mb-3">
   <div class="col-xl-7">
     {% if can('analyst') %}
@@ -21,7 +43,7 @@
         <div class="col-md-6"><label class="form-label small" for="scan_type">Import type</label>
           <select class="form-select" id="scan_type" name="scan_type">
             <option value="import">Regular import: add / update findings</option>
-            <option value="rescan">Rescan: also verify fixes (missing = fixed)</option>
+            <option value="rescan">Rescan: also verify fixes</option>
             <option value="baseline">Baseline: starting point for before/after</option>
           </select></div>
       </div>
@@ -35,7 +57,8 @@
         <ol class="ps-3 mb-3">
           <li class="mb-1">Findings already in the system are matched on <b>asset + vulnerability + port</b>.</li>
           <li class="mb-1">A finding marked <b>Fixed / Retest</b> that is <b>missing</b> from the rescan of that asset is <b>verified fixed</b> and closed.</li>
-          <li class="mb-1">One that is <b>still reported</b> is logged as <b>still vulnerable</b> and reopened.</li>
+          <li class="mb-1">A remediated finding that is <b>still reported</b> is logged as <b>still vulnerable</b> and reopened.</li>
+          <li class="mb-1">An <b>Open / In Progress</b> finding that is <b>missing</b> stays open and is flagged <b>not re-detected – needs review</b>: scanners miss things, so an analyst confirms the closure or keeps it open.</li>
           <li>New CVEs are enriched from NVD, then every changed finding is rescored.</li>
         </ol>
         <div class="small-caps mb-2">Example files</div>
@@ -48,13 +71,14 @@
 </div>
 <div class="card-x" id="history"><div class="card-head"><h2>Scan history</h2><span class="small text-3">{{ pager.total|num }} scans</span></div>
   <div class="table-wrap"><table class="table-x">
-    <thead><tr>{% for key, label, cls in [('name', 'Scan', ''), ('type', 'Type', ''), ('source', 'Source', ''), ('imported', 'Imported', ''), ('records', 'Records', 'num-cell'), ('new', 'New', 'num-cell'), ('updated', 'Updated', 'num-cell'), ('closed', 'Verified fixed', 'num-cell'), ('reopened', 'Reopened', 'num-cell')] %}<th class="{{ cls }}">{{ ui.sort_link(label, key, filters, sort) }}</th>{% endfor %}</tr></thead>
+    <thead><tr>{% for key, label, cls in [('name', 'Scan', ''), ('type', 'Type', ''), ('source', 'Source', ''), ('imported', 'Imported', ''), ('records', 'Records', 'num-cell'), ('new', 'New', 'num-cell'), ('updated', 'Updated', 'num-cell'), ('closed', 'Verified fixed', 'num-cell'), ('reopened', 'Reopened', 'num-cell'), ('review', 'Needs review', 'num-cell')] %}<th class="{{ cls }}">{{ ui.sort_link(label, key, filters, sort) }}</th>{% endfor %}</tr></thead>
     <tbody>{% for s in scans %}<tr>
       <td><div class="fw-semibold">{{ s.name }}</div>{% if s.filename %}<div class="small text-3 mono">{{ s.filename }}</div>{% endif %}</td>
       <td><span class="badge-x tag">{{ s.scan_type }}</span></td><td class="small">{{ ui.scan_origin(s.source) }} <span class="text-2">{{ s.source }}</span></td>
       <td class="small">{{ s.imported_at|datetime }}<div class="text-3">{{ s.imported_by or '' }}</div></td>
       <td class="num-cell">{{ s.records_total|num }}</td><td class="num-cell">{{ s.records_new|num }}</td><td class="num-cell">{{ s.records_updated|num }}</td>
-      <td class="num-cell">{{ s.records_closed|num }}</td><td class="num-cell">{{ s.records_reopened|num }}</td></tr>
-    {% else %}<tr><td colspan="9">{{ ui.empty('No imports yet.') }}</td></tr>{% endfor %}</tbody></table></div>
+      <td class="num-cell">{{ s.records_closed|num }}</td><td class="num-cell">{{ s.records_reopened|num }}</td>
+      <td class="num-cell">{% if s.records_review %}<a href="{{ url_for('remediation.reassessment', tab='review') }}">{{ s.records_review|num }}</a>{% else %}{{ s.records_review|num }}{% endif %}</td></tr>
+    {% else %}<tr><td colspan="10">{{ ui.empty('No imports yet.') }}</td></tr>{% endfor %}</tbody></table></div>
   {{ ui.pager(pager, filters) }}</div>
 {% endblock %}

@@ -11,6 +11,8 @@ reporting is closed at that scan's time, so it counts in the earlier scan but no
 Comparing scan A (before) with scan B (after):
     fixed       present in A, not in B   (gone / verified closed)
     still open  present in both
+    review      present in both, but scan B did not report it: an open finding flagged
+                "Not re-detected - needs review" by that rescan (possible scanner false negative)
     new         present in B, not in A
 
 Risk before / after is the sum of current risk scores of the findings present in A / B.
@@ -19,7 +21,8 @@ from __future__ import annotations
 
 from .analytics import SEVERITY_SQL
 
-GROUPS = [("fixed", "Fixed (gone)"), ("still", "Still open"), ("new", "New")]
+GROUPS = [("fixed", "Fixed (gone)"), ("still", "Still open"), ("review", "Not re-detected – needs review"),
+          ("new", "New")]
 PRIORITIES = ["P1", "P2", "P3", "P4"]
 SEVERITIES = ["Critical", "High", "Medium", "Low", "Info"]
 
@@ -62,7 +65,7 @@ def compare(conn, asset_id: int, scan_a: int, scan_b: int) -> dict:
                "(f.closed_at IS NULL OR datetime(f.closed_at) > datetime(:t)))")
     severity = SEVERITY_SQL.replace("cvss_score", "f.cvss_score")
     sql = f"""SELECT f.id, v.vuln_ref, v.title, f.port, f.protocol, f.cvss_score, {severity} AS severity,
-                     f.risk_score, f.priority, f.status, f.is_kev, f.first_seen, f.closed_at,
+                     f.risk_score, f.priority, f.status, f.is_kev, f.first_seen, f.closed_at, f.review_scan_id,
                      {present.replace(':t', ':ta')} AS in_a, {present.replace(':t', ':tb')} AS in_b
                 FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id
                WHERE f.asset_id = :asset AND datetime(f.first_seen) <= datetime(:tb)
@@ -73,7 +76,7 @@ def compare(conn, asset_id: int, scan_a: int, scan_b: int) -> dict:
         if r["in_a"] and not r["in_b"]:
             out["fixed"].append(r)
         elif r["in_a"] and r["in_b"]:
-            out["still"].append(r)
+            out["review" if r["review_scan_id"] == b["id"] else "still"].append(r)
         elif r["in_b"]:
             out["new"].append(r)
 
@@ -83,16 +86,17 @@ def compare(conn, asset_id: int, scan_a: int, scan_b: int) -> dict:
             for r in out[g]:
                 table.setdefault(r[field], {x: 0 for x, _ in GROUPS})[g] += 1
         for k, row in table.items():
-            row["before"] = row["fixed"] + row["still"]
-            row["after"] = row["still"] + row["new"]
+            row["before"] = row["fixed"] + row["still"] + row["review"]
+            row["after"] = row["still"] + row["review"] + row["new"]
         return table
 
-    before = sum(r["risk_score"] for r in out["fixed"] + out["still"])
-    after = sum(r["risk_score"] for r in out["still"] + out["new"])
+    before = sum(r["risk_score"] for r in out["fixed"] + out["still"] + out["review"])
+    after = sum(r["risk_score"] for r in out["still"] + out["review"] + out["new"])
     return {
         "scan_a": a, "scan_b": b, "swapped": swapped, "rows": out,
         "n": {g: len(out[g]) for g, _ in GROUPS},
-        "n_before": len(out["fixed"]) + len(out["still"]), "n_after": len(out["still"]) + len(out["new"]),
+        "n_before": len(out["fixed"]) + len(out["still"]) + len(out["review"]),
+        "n_after": len(out["still"]) + len(out["review"]) + len(out["new"]),
         "by_priority": counts("priority", PRIORITIES), "by_severity": counts("severity", SEVERITIES),
         "risk_before": round(before, 1), "risk_after": round(after, 1),
         "risk_change_pct": round(100 * (after - before) / before, 1) if before else None,

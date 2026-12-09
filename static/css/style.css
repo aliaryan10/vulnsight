@@ -379,6 +379,8 @@ body.sb-collapsed .side-link .count { display: block; top: 7px; right: 14px; wid
 body.sb-collapsed .side-link .count.warn { background: #fbbf24; }
 
 /* ---- Scan origin and inactive controls ---------------------------------------------------------- */
+.review-banner { border-left: 4px solid var(--warning); }
+.review-badge { background: var(--warning-soft); color: var(--warning-text); border: 1px dashed currentColor; }
 .lab-badge { background: var(--good-soft); color: var(--good-text); }
 .ctl-inactive { opacity: .75; border: 1px dashed var(--border-strong); background: transparent; color: var(--text-3); }
 .ctl-none.ctl-inactive { text-decoration: line-through; }

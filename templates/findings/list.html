@@ -14,7 +14,7 @@
     <a class="chip {{ 'on' if st == key }}" href="?{{ args|urlencode }}">{{ label }}</a>
   {% endfor %}
   <span class="mx-1"></span>
-  {% for key, label, icon in [('kev', 'Known exploited', 'fire'), ('overdue', 'Overdue', 'alarm'), ('gaps', 'Evidence gaps', 'question-circle'), ('rules', 'Guard-rail applied', 'sign-turn-right')] %}
+  {% for key, label, icon in [('kev', 'Known exploited', 'fire'), ('overdue', 'Overdue', 'alarm'), ('gaps', 'Evidence gaps', 'question-circle'), ('rules', 'Guard-rail applied', 'sign-turn-right'), ('review', 'Needs review', 'question-diamond')] %}
     {% set args = dict(filters) %}{% set _ = args.update({key: '' if filters.get(key) == '1' else '1', 'page': 1}) %}
     <a class="chip {{ 'on' if filters.get(key) == '1' }}" href="?{{ args|urlencode }}"><i class="bi bi-{{ icon }}"></i>{{ label }}</a>
   {% endfor %}
@@ -22,7 +22,7 @@
 
 <div class="card-x">
   <form class="filter-bar" method="get">
-    {% for k in ['status', 'kev', 'overdue', 'gaps', 'rules', 'asset', 'vuln', 'assignee', 'sort', 'dir'] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}
+    {% for k in ['status', 'kev', 'overdue', 'gaps', 'rules', 'review', 'asset', 'vuln', 'assignee', 'sort', 'dir'] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}
     <input type="hidden" name="page" value="1">
     <input class="form-control grow" type="search" name="q" value="{{ filters.get('q', '') }}" placeholder="Finding #, CVE / SYN- / SCN- ref, AST- tag, IP, CWE, host, product…">
     {{ ui.select('priority', ['P1', 'P2', 'P3', 'P4'], filters.get('priority'), 'Any priority', PRIORITY_LABELS) }}
@@ -76,6 +76,7 @@
             <td class="title-cell"><span class="t">{{ f.title }}</span>
               <span class="s"><span class="mono">{{ f.vuln_ref }}</span>{% if f.port %} · port {{ f.port }}{% endif %} {{ ui.kev(f.is_kev) }}
                 {% if f.rules %}<span class="badge-x rule-badge" title="Guard-rail rule applied">{{ f.rules }}</span>{% endif %}
+                {{ ui.review_badge(f.review_flag) }}
                 {% if f.gaps %}<span class="badge-x gap-badge" title="{{ f.gaps }} evidence gap(s)"><i class="bi bi-question-circle"></i>{{ f.gaps }}</span>{% endif %}</span></td>
             <td class="small"><div class="fw-semibold">{{ f.hostname }}</div><div class="text-3">{{ f.owner_role }} · {{ f.exposure }}</div></td>
             <td>{{ ui.sev_from_cvss(f.cvss_score) }}</td>

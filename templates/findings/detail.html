@@ -7,6 +7,15 @@
   <a class="btn btn-ghost btn-sm" href="{{ url_for('assets.detail', asset_id=a.id) }}"><i class="bi bi-hdd-network me-1"></i>Asset</a>
 {% endcall %}
 
+{% if f.review_flag %}
+<div class="review-banner card-x card-body-x mb-3 d-flex flex-wrap align-items-center gap-3">
+  <div class="flex-grow-1"><div class="fw-semibold"><i class="bi bi-question-diamond me-1"></i>Not re-detected – needs review</div>
+    <div class="small text-2">This finding was {{ f.status|lower }} and was not reported by
+      {% if review_scan %}rescan <b>{{ review_scan.name }}</b> ({{ review_scan.source }}, {{ review_scan.imported_at|datetime }}){% else %}the last rescan{% endif %}.
+      Scanners miss things (service down, check not run), so it stays open until an analyst confirms the fix or keeps it open.</div></div>
+  {% if can('analyst') %}{{ ui.review_actions(f.id) }}{% endif %}
+</div>
+{% endif %}
 <div class="row g-3">
   <div class="col-xl-8">
     {# ---- Score and breakdown ---- #}
@@ -17,7 +26,7 @@
         <div class="d-flex flex-wrap gap-4 align-items-center mb-3">
           <div class="score-ring ring-{{ f.priority }}" style="--v: {{ f.risk_score }}"><div class="inner"><div><div class="num">{{ '%.1f'|format(f.risk_score) }}</div><div class="of">/ 100</div></div></div></div>
           <div>
-            <div class="mb-2">{{ ui.priority(f.priority) }} {{ ui.status(f.status) }} {{ ui.kev(f.is_kev) }}</div>
+            <div class="mb-2">{{ ui.priority(f.priority) }} {{ ui.status(f.status) }} {{ ui.kev(f.is_kev) }} {{ ui.review_badge(f.review_flag) }}</div>
             <div class="small text-2">CVSS alone says {{ ui.sev_from_cvss(v.cvss_score) }}. {% if f.status == 'Closed' %}Verified closed {{ f.closed_at|date }}.{% else %}Fix within <b>{{ model.sla[f.priority] }} days</b> (due {{ ui.due(f.due_date, f.status) }}).{% endif %}</div>
             {% if f.risk_base != f.risk_score %}<div class="small text-2 mt-1">Score before guard-rails: <b>{{ '%.1f'|format(f.risk_base) }}</b></div>{% endif %}
           </div>

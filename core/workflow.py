@@ -7,6 +7,13 @@ Lifecycle of a finding:
       ▲          │             │          │          │
       └──────────┴─────────────┴──────────┴──────────┘   (reopen)
 
+Rescan outcomes (see core/importer.py):
+  * Fixed / Retest finding not reported      -> Verified Fixed, Closed
+  * Open / In Progress finding not reported  -> stays open, flagged "Not re-detected - needs review";
+                                                an analyst confirms closure or keeps it open, because
+                                                scanners produce false negatives
+  * remediated finding still reported        -> Still Vulnerable, reopened
+
 Rules enforced here:
   * Only the transitions in ALLOWED_TRANSITIONS are accepted.
   * A finding can only reach "Closed" through a reassessment (manual retest or
@@ -19,6 +26,8 @@ from __future__ import annotations
 from .database import bump_data_version, now_iso
 
 STATUSES = ["Open", "In Progress", "Fixed", "Retest", "Closed"]
+REVIEW_FLAG = "Not re-detected"
+REVIEW_LABEL = "Not re-detected – needs review"
 ACTIVE_STATUSES = ("Open", "In Progress", "Fixed", "Retest")
 
 ALLOWED_TRANSITIONS = {
@@ -63,6 +72,7 @@ def change_status(conn, finding_id: int, new_status: str, user: str,
         sets.append("fixed_at = ?"); params.append(when)
     if new_status == "Open" and current == "Closed":
         sets += ["closed_at = NULL", "fixed_at = NULL", "reopen_count = reopen_count + 1"]
+    sets += ["review_flag = NULL", "review_scan_id = NULL", "review_since = NULL"]   # the analyst has acted
     conn.execute(f"UPDATE findings SET {', '.join(sets)} WHERE id = ?", (*params, finding_id))
     _log(conn, finding_id, current, new_status, user, note, when)
     if commit:
@@ -111,12 +121,14 @@ def verify_finding(conn, finding_id: int, still_vulnerable: bool, user: str,
     if still_vulnerable:
         new_status, after, result = "Open", before, "Still Vulnerable"
         conn.execute("UPDATE findings SET status = 'Open', fixed_at = NULL, closed_at = NULL, "
-                     "reopen_count = reopen_count + 1, last_seen = ?, updated_at = ? WHERE id = ?",
+                     "reopen_count = reopen_count + 1, last_seen = ?, updated_at = ?, review_flag = NULL, "
+                     "review_scan_id = NULL, review_since = NULL WHERE id = ?",
                      (when, when, finding_id))
     else:
         new_status, after, result = "Closed", 0.0, "Verified Fixed"
         conn.execute("UPDATE findings SET status = 'Closed', closed_at = ?, "
-                     "fixed_at = COALESCE(fixed_at, ?), updated_at = ? WHERE id = ?",
+                     "fixed_at = COALESCE(fixed_at, ?), updated_at = ?, review_flag = NULL, "
+                     "review_scan_id = NULL, review_since = NULL WHERE id = ?",
                      (when, when, when, finding_id))
 
     conn.execute(
@@ -128,3 +140,42 @@ def verify_finding(conn, finding_id: int, still_vulnerable: bool, user: str,
     if commit:
         touch(conn, [finding_id])
     return new_status
+
+
+def flag_not_redetected(conn, finding_id: int, scan_id: int, source: str, user: str, when: str) -> None:
+    """An Open / In Progress finding missing from a rescan: keep it open and ask for review.
+
+    It was never reported as fixed, so its absence may be a scanner false negative (service
+    down during the scan, credentials failed, plug-in not run) rather than a fix."""
+    row = conn.execute("SELECT status, review_flag FROM findings WHERE id = ?", (finding_id,)).fetchone()
+    if row is None:
+        return
+    conn.execute("UPDATE findings SET review_flag = ?, review_scan_id = ?, review_since = ?, updated_at = ? "
+                 "WHERE id = ?", (REVIEW_FLAG, scan_id, when, when, finding_id))
+    _log(conn, finding_id, row["status"], row["status"], user,
+         f"{REVIEW_LABEL}: not detected by {source} rescan #{scan_id}", when)
+
+
+def resolve_review(conn, finding_id: int, action: str, user: str, note: str | None = None) -> str:
+    """Analyst decision on a 'Not re-detected' finding: 'close' (confirm the fix) or 'keep' (keep open)."""
+    row = conn.execute("SELECT status, review_flag, review_scan_id FROM findings WHERE id = ?",
+                       (finding_id,)).fetchone()
+    if row is None:
+        raise WorkflowError("Finding not found.")
+    if row["review_flag"] != REVIEW_FLAG:
+        raise WorkflowError("This finding is not waiting for review.")
+    if action == "close":
+        evidence = (f"Not re-detected by rescan #{row['review_scan_id']}; closure confirmed by {user}"
+                    + (f" - {note}" if note else ""))
+        return verify_finding(conn, finding_id, still_vulnerable=False, user=user, method="Rescan",
+                              evidence=evidence, scan_id=row["review_scan_id"])
+    if action == "keep":
+        when = now_iso()
+        conn.execute("UPDATE findings SET review_flag = NULL, review_scan_id = NULL, review_since = NULL, "
+                     "updated_at = ? WHERE id = ?", (when, finding_id))
+        _log(conn, finding_id, row["status"], row["status"], user,
+             "Review: kept open (not re-detected by rescan, treated as a scanner false negative)"
+             + (f" - {note}" if note else ""), when)
+        touch(conn, [finding_id])
+        return row["status"]
+    raise WorkflowError("Choose 'close' or 'keep'.")

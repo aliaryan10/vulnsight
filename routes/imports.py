@@ -2,7 +2,7 @@
 import os
 
 from flask import (Blueprint, abort, current_app, flash, g, redirect, render_template, request,
-                   send_from_directory, url_for)
+                   send_from_directory, session, url_for)
 from werkzeug.utils import secure_filename
 
 from core.database import get_db
@@ -16,7 +16,8 @@ bp = Blueprint("imports", __name__, url_prefix="/import")
 SCAN_SORTS = {"name": ("name", "asc"), "type": ("scan_type", "asc"), "source": ("source", "asc"),
               "imported": ("datetime(imported_at)", "desc"), "records": ("records_total", "desc"),
               "new": ("records_new", "desc"), "updated": ("records_updated", "desc"),
-              "closed": ("records_closed", "desc"), "reopened": ("records_reopened", "desc")}
+              "closed": ("records_closed", "desc"), "reopened": ("records_reopened", "desc"),
+              "review": ("records_review", "desc")}
 TEMPLATES = {   # downloadable example files (live in data/samples)
     "findings": "findings_template.csv",
     "assets": "assets_template.csv",
@@ -32,7 +33,7 @@ def index():
     sort = Sort(SCAN_SORTS, "imported")
     scans, pager = paginate(get_db(), f"SELECT * FROM scans ORDER BY {sort.sql}", "SELECT COUNT(*) FROM scans", [], 15)
     return render_template("imports/index.html", scans=scans, pager=pager, sort=sort, filters=request.args,
-                           templates=TEMPLATES)
+                           templates=TEMPLATES, result=session.pop("import_result", None))
 
 
 @bp.route("/", methods=["POST"])
@@ -67,8 +68,13 @@ def upload():
     # live NVD API can be queried later from the Threat Intelligence page.
     if stats["vulns_new"]:
         enrich_nvd(conn, current_app.config, online=False, limit=500)
-    audit("IMPORT", f"{filename}: {stats['new']} new, {stats['updated']} updated, "
-                    f"{stats['closed']} closed, {stats['reopened']} reopened")
+    audit("IMPORT", f"{filename} ({scan_type}): {stats['new']} new, {stats['updated']} updated, "
+                    f"{stats['closed']} verified fixed, {stats['reopened']} still vulnerable, "
+                    f"{stats['needs_review']} not re-detected")
+    session["import_result"] = {k: stats[k] for k in (
+        "scan_id", "source", "total", "new", "updated", "closed", "reopened", "needs_review", "assets_total",
+        "assets_new", "vulns_new", "services", "exposure_changed", "linked")} | {"scan_type": scan_type,
+                                                                                 "filename": filename}
     msg = (f"{stats['source']} import complete: {stats['total']} findings processed "
            f"({stats['new']} new, {stats['updated']} updated, {stats['vulns_new']} new vulnerabilities)")
     if stats["source"] == "Nmap":
@@ -79,7 +85,8 @@ def upload():
         msg = (f"Asset inventory imported: {stats['assets_total']} assets processed "
                f"({stats['assets_new']} new); their findings were rescored")
     if scan_type == "rescan":
-        msg += f". Reassessment: {stats['closed']} verified fixed, {stats['reopened']} still vulnerable"
+        msg += (f". Reassessment: {stats['closed']} verified fixed, {stats['reopened']} still vulnerable, "
+                f"{stats['needs_review']} not re-detected – needs review")
     flash(msg + ".", "success")
     for err in stats["errors"][:5]:
         flash(err, "warning")

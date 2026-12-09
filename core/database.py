@@ -55,7 +55,11 @@ def init_schema(conn: sqlite3.Connection) -> None:
 
 # Columns added after the first release: (table, column, type). Added in place so an existing
 # database keeps its data.
-MIGRATIONS = [("assets", "last_discovered", "TEXT")]
+MIGRATIONS = [("assets", "last_discovered", "TEXT"),
+              ("findings", "review_flag", "TEXT"),
+              ("findings", "review_scan_id", "INTEGER REFERENCES scans(id) ON DELETE SET NULL"),
+              ("findings", "review_since", "TEXT"),
+              ("scans", "records_review", "INTEGER NOT NULL DEFAULT 0")]
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
@@ -64,6 +68,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         if column not in cols:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ctype}")
     _rename_synthetic_source(conn)
+    # created here, not in schema.sql, because the column may only just have been added
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_f_review ON findings(review_flag) WHERE review_flag IS NOT NULL")
     _analyze_new_indexes(conn)
 
 

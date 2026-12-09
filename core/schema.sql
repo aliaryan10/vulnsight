@@ -161,6 +161,7 @@ CREATE TABLE IF NOT EXISTS scans (
     records_updated  INTEGER NOT NULL DEFAULT 0,
     records_closed   INTEGER NOT NULL DEFAULT 0,
     records_reopened INTEGER NOT NULL DEFAULT 0,
+    records_review   INTEGER NOT NULL DEFAULT 0,    -- open findings not re-detected (needs review)
     notes            TEXT
 );
 
@@ -199,6 +200,9 @@ CREATE TABLE IF NOT EXISTS findings (
     closed_at     TEXT,
     reopen_count  INTEGER NOT NULL DEFAULT 0,
     updated_at    TEXT    NOT NULL DEFAULT (datetime('now')),
+    review_flag   TEXT,                             -- 'Not re-detected': open finding missing from a rescan
+    review_scan_id INTEGER REFERENCES scans(id) ON DELETE SET NULL,   -- the rescan that raised the flag
+    review_since  TEXT,
     UNIQUE (asset_id, vuln_id, port)                -- de-duplication
 );
 CREATE INDEX IF NOT EXISTS idx_f_status_risk ON findings(status, risk_score DESC);
