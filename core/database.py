@@ -61,7 +61,18 @@ MIGRATIONS = [("assets", "last_discovered", "TEXT"),
               ("findings", "review_flag", "TEXT"),
               ("findings", "review_scan_id", "INTEGER REFERENCES scans(id) ON DELETE SET NULL"),
               ("findings", "review_since", "TEXT"),
-              ("scans", "records_review", "INTEGER NOT NULL DEFAULT 0")]
+              ("scans", "records_review", "INTEGER NOT NULL DEFAULT 0"),
+              # two-factor sign-in (core/totp.py) and persistent lock-out
+              ("users", "totp_secret", "TEXT"),
+              ("users", "totp_enabled", "INTEGER NOT NULL DEFAULT 0"),
+              ("users", "totp_last_step", "INTEGER"),
+              ("users", "totp_enabled_at", "TEXT"),
+              ("users", "failed_logins", "INTEGER NOT NULL DEFAULT 0"),
+              ("users", "locked_until", "TEXT"),
+              ("users", "password_changed_at", "TEXT"),
+              # risk acceptance: set while an approved exception is in force
+              ("findings", "exception_id", "INTEGER"),
+              ("findings", "exception_until", "TEXT")]
 
 
 def _migrate(conn: sqlite3.Connection) -> None:

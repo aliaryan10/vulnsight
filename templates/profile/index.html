@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}My profile{% endblock %}
+{% block content %}
+{{ ui.page_head('My profile', 'Your name and email as others see them, your password and two-factor sign-in.') }}
+<div class="row g-3">
+  <div class="col-xl-7">
+    <form class="card-x mb-3" method="post" novalidate>{{ ui.csrf() }}
+      <div class="card-head"><div><h2>Details</h2><p class="hint">Shown on assignments, comments and the audit log.</p></div></div>
+      <div class="card-body-x">
+        <div class="row g-3">
+          <div class="col-md-6"><label class="form-label small" for="full_name">Display name</label>
+            <input class="form-control {{ 'is-invalid' if errors.full_name }}" id="full_name" name="full_name" value="{{ form.full_name }}" maxlength="80" required>
+            {% if errors.full_name %}<div class="invalid-feedback">{{ errors.full_name }}</div>{% endif %}</div>
+          <div class="col-md-6"><label class="form-label small" for="email">Email</label>
+            <input class="form-control {{ 'is-invalid' if errors.email }}" id="email" name="email" type="email" value="{{ form.email }}" maxlength="120" autocomplete="email">
+            {% if errors.email %}<div class="invalid-feedback">{{ errors.email }}</div>{% endif %}</div>
+          <div class="col-md-6"><label class="form-label small">Username</label><input class="form-control mono" value="{{ me.username }}" disabled></div>
+          <div class="col-md-6"><label class="form-label small">Role</label><input class="form-control" value="{{ me.role|capitalize }}" disabled></div>
+        </div>
+        <button class="btn btn-primary btn-sm mt-3"><i class="bi bi-check2 me-1"></i>Save details</button>
+      </div>
+    </form>
+
+    <form class="card-x mb-3" id="password" method="post" action="{{ url_for('profile.password') }}" novalidate>{{ ui.csrf() }}
+      <div class="card-head"><div><h2>Password</h2><p class="hint">{% if me.password_changed_at %}Last changed {{ me.password_changed_at|datetime }}.{% else %}At least 10 characters with upper and lower case, a number and a symbol.{% endif %}</p></div></div>
+      <div class="card-body-x">
+        <div class="row g-3">
+          <div class="col-md-4"><label class="form-label small" for="current">Current password</label>
+            <input class="form-control {{ 'is-invalid' if pw_errors.current }}" id="current" name="current" type="password" autocomplete="current-password" required>
+            {% if pw_errors.current %}<div class="invalid-feedback">{{ pw_errors.current }}</div>{% endif %}</div>
+          <div class="col-md-4"><label class="form-label small" for="new">New password</label>
+            <input class="form-control {{ 'is-invalid' if pw_errors.new }}" id="new" name="new" type="password" autocomplete="new-password" required>
+            {% if pw_errors.new %}<div class="invalid-feedback">{{ pw_errors.new }}</div>{% endif %}</div>
+          <div class="col-md-4"><label class="form-label small" for="confirm">Confirm new password</label>
+            <input class="form-control {{ 'is-invalid' if pw_errors.confirm }}" id="confirm" name="confirm" type="password" autocomplete="new-password" required>
+            {% if pw_errors.confirm %}<div class="invalid-feedback">{{ pw_errors.confirm }}</div>{% endif %}</div>
+        </div>
+        <button class="btn btn-primary btn-sm mt-3"><i class="bi bi-key me-1"></i>Change password</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="col-xl-5">
+    <div class="card-x mb-3" id="two-factor">
+      <div class="card-head"><div><h2>Two-factor sign-in</h2><p class="hint">A 6-digit code from an authenticator app on your phone, as well as your password.</p></div>
+        {% if me.totp_enabled %}<span class="badge-x st-fixed"><i class="bi bi-shield-check me-1"></i>On</span>{% else %}<span class="badge-x tag">Off</span>{% endif %}</div>
+      <div class="card-body-x">
+        {% if me.totp_enabled %}
+          <p class="small text-2 mb-2">On since {{ me.totp_enabled_at|datetime }}. <b>{{ codes_left }}</b> of 10 recovery codes unused.</p>
+          <form class="d-flex gap-2 align-items-end mb-3" method="post" action="{{ url_for('profile.new_recovery_codes') }}">{{ ui.csrf() }}
+            <div class="flex-grow-1"><label class="form-label small" for="rc_code">Current code</label><input class="form-control form-control-sm mono" id="rc_code" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" required></div>
+            <button class="btn btn-ghost btn-sm"><i class="bi bi-arrow-repeat me-1"></i>New recovery codes</button></form>
+          <form class="border-top pt-3" method="post" action="{{ url_for('profile.mfa_disable') }}" data-confirm="Turn off two-factor sign-in? Your account will be protected by the password only.">{{ ui.csrf() }}
+            <div class="small fw-semibold mb-2">Turn off</div>
+            <div class="row g-2 align-items-end">
+              <div class="col-sm-5"><label class="form-label small" for="d_pw">Password</label><input class="form-control form-control-sm" id="d_pw" name="password" type="password" autocomplete="current-password" required></div>
+              <div class="col-sm-4"><label class="form-label small" for="d_code">Code</label><input class="form-control form-control-sm mono" id="d_code" name="code" autocomplete="one-time-code" placeholder="123456" required></div>
+              <div class="col-sm-3"><button class="btn btn-outline-danger btn-sm w-100">Turn off</button></div>
+            </div></form>
+        {% else %}
+          <ol class="small text-2 ps-3 mb-3">
+            <li>Install an authenticator app (for example Microsoft Authenticator, Google Authenticator or Aegis).</li>
+            <li>Scan the QR code on the next page, then enter the code the app shows.</li>
+            <li>Keep the recovery codes somewhere safe, in case you lose your phone.</li>
+          </ol>
+          <a class="btn btn-primary btn-sm" href="{{ url_for('profile.mfa_setup') }}"><i class="bi bi-shield-lock me-1"></i>Set up two-factor sign-in</a>
+          <p class="small text-3 mt-3 mb-0">Works offline: the code is calculated on your phone and on the server, nothing is sent over the internet.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card-x">
+      <div class="card-head"><div><h2>Recent account activity</h2><p class="hint">Sign-ins and security changes on your account.</p></div></div>
+      <table class="table-x compact"><tbody>
+      {% for a in activity %}<tr><td class="small">{{ a.created_at|datetime }}</td>
+        <td class="small"><span class="{{ 'overdue' if 'FAIL' in a.action or 'BLOCK' in a.action or 'LOCK' in a.action }}">{{ a.action|replace('_', ' ')|lower|capitalize }}</span>{% if a.details %}<div class="text-3">{{ a.details }}</div>{% endif %}</td>
+        <td class="small mono text-3">{{ a.ip_address or '' }}</td></tr>
+      {% else %}<tr><td>{{ ui.empty('No activity yet.') }}</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</div>
+{% endblock %}

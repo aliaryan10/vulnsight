@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Recovery codes{% endblock %}
+{% block content %}
+{{ ui.page_head('Your recovery codes', 'Each code signs you in once if you cannot use your authenticator app. They are shown only now.', [('My profile', url_for('profile.index'))]) }}
+<div class="row g-3">
+  <div class="col-xl-6">
+    <div class="card-x card-body-x">
+      <div class="recovery-grid mono" id="recoveryCodes">{% for c in codes %}<span>{{ c }}</span>{% endfor %}</div>
+      <div class="d-flex gap-2 mt-3 no-print">
+        <button class="btn btn-ghost btn-sm" type="button" data-copy="#recoveryCodes"><i class="bi bi-clipboard me-1"></i>Copy</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-download="#recoveryCodes" data-filename="vulnsight-recovery-codes.txt"><i class="bi bi-download me-1"></i>Download</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-print><i class="bi bi-printer me-1"></i>Print</button>
+        <a class="btn btn-primary btn-sm ms-auto" href="{{ url_for('profile.index') }}">I have saved them</a>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-6"><div class="card-x card-body-x small text-2">
+    <p><i class="bi bi-safe me-1"></i>Store them in a password manager or print them and keep them somewhere safe.</p>
+    <p class="mb-0"><i class="bi bi-arrow-repeat me-1"></i>You can create a new set on your profile at any time; the old set then stops working.</p>
+  </div></div>
+</div>
+{% endblock %}

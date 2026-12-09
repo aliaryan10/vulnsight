@@ -25,6 +25,8 @@ class Config:
     PERMANENT_SESSION_LIFETIME = 60 * 60 * 8  # 8-hour working session
     MAX_LOGIN_ATTEMPTS = 5                    # Account lock-out threshold
     LOCKOUT_SECONDS = 300                     # Lock-out duration (5 minutes)
+    IDLE_TIMEOUT_MINUTES = 30                 # Signed out after this long without activity
+    TWO_FACTOR_ISSUER = os.environ.get("TWO_FACTOR_ISSUER", "VulnSight")   # name shown in the authenticator app
 
     # ---- Storage -------------------------------------------------------------
     DATABASE = os.environ.get("DATABASE", os.path.join(BASE_DIR, "instance", "vulnsight.db"))

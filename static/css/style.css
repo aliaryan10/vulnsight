@@ -435,3 +435,10 @@ body.sb-collapsed .side-link .count.warn { background: #fbbf24; }
 .search-help-menu { z-index: 1065; box-shadow: var(--shadow-lg); background: var(--surface); }
 .search-help-menu .search-help-list { background: var(--surface); }
 .search-field .search-help, .search > .search-help { z-index: 30; }  /* the transform makes a stacking context: keep its menu above sticky table headers */
+/* profile & two-factor */
+.qr-box { background: #fff; padding: 8px; border-radius: 10px; border: 1px solid var(--border); line-height: 0; }
+.qr-box svg { display: block; width: 225px; height: 225px; }
+.secret-key { font-size: 15px; letter-spacing: .04em; background: var(--surface-2); border: 1px dashed var(--border); border-radius: 8px; padding: 8px 12px; display: inline-block; user-select: all; }
+.otp-input { width: 140px; font-size: 18px; letter-spacing: .15em; text-align: center; }
+.form-control-lg.otp-input { width: 100%; }
+.recovery-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 24px; font-size: 16px; background: var(--surface-2); border-radius: 8px; padding: 16px 20px; }

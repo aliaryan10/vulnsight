@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Two-factor sign-in{% endblock %}
+{% block public %}
+<div class="auth-wrap">
+  {% include "auth/_side.html" %}
+  <main class="auth-main">
+    <div class="auth-card">
+      <div class="d-flex justify-content-between align-items-start mb-4">
+        <div><h1 class="mb-1">Two-factor sign-in</h1>
+          <p class="text-2 mb-0">{% if use_recovery %}Enter one of your recovery codes. Each code works once.{% else %}Enter the 6-digit code from your authenticator app.{% endif %}</p></div>
+        <button class="icon-btn" id="themeToggle" type="button" title="Switch light / dark theme"><i class="bi bi-moon-stars theme-light-only"></i><i class="bi bi-sun theme-dark-only"></i></button>
+      </div>
+      <form method="post" autocomplete="off" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if use_recovery %}
+        <input type="hidden" name="method" value="recovery">
+        <div class="mb-4">
+          <label class="form-label" for="code">Recovery code</label>
+          <input class="form-control form-control-lg mono" id="code" name="code" required autofocus placeholder="xxxxx-xxxxx" autocomplete="off" spellcheck="false">
+        </div>
+        {% else %}
+        <div class="mb-4">
+          <label class="form-label" for="code">Authentication code</label>
+          <input class="form-control form-control-lg mono otp-input" id="code" name="code" required autofocus inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="one-time-code" placeholder="123 456">
+        </div>
+        {% endif %}
+        <button class="btn btn-primary btn-lg w-100">Verify and sign in</button>
+      </form>
+      <p class="text-center mt-4 mb-0 small">
+        {% if use_recovery %}<a href="{{ url_for('auth.two_factor') }}">Use the authenticator app instead</a>
+        {% else %}Lost your phone? <a href="{{ url_for('auth.two_factor', method='recovery') }}">Use a recovery code</a>{% endif %}
+        · <a href="{{ url_for('auth.login') }}">Cancel</a></p>
+      <p class="auth-notice"><i class="bi bi-shield-exclamation me-1"></i>Authorised users only. Activity on this system is monitored and logged.</p>
+    </div>
+  </main>
+</div>
+{% endblock %}

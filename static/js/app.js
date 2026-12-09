@@ -406,6 +406,16 @@ const VS = (() => {
         const p = f.querySelector('input[name="page"]'); if (p) p.value = 1;
       });
     });
+    // copy / download the text of an element (recovery codes) - no network involved
+    const textOf = (sel) => $$(`${sel} > *`).map(e => e.textContent.trim()).join('\n') || $(sel).textContent.trim();
+    $$('[data-copy]').forEach(b => b.addEventListener('click', () => {
+      navigator.clipboard?.writeText(textOf(b.dataset.copy)).then(() => toast('Copied to the clipboard.', 'success'));
+    }));
+    $$('[data-download]').forEach(b => b.addEventListener('click', () => {
+      const url = URL.createObjectURL(new Blob([textOf(b.dataset.download) + '\n'], { type: 'text/plain' }));
+      const a = Object.assign(document.createElement('a'), { href: url, download: b.dataset.filename || 'download.txt' });
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    }));
     // search help: a field from the menu is added to the search box
     document.addEventListener('click', (e) => {
       const item = e.target.closest('.search-help-item');

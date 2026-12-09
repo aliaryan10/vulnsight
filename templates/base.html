@@ -93,6 +93,7 @@
           </button>
           <ul class="dropdown-menu dropdown-menu-end">
             <li><span class="dropdown-item-text small text-3">Signed in as <b>{{ g.user.username }}</b></span></li>
+            <li><a class="dropdown-item" href="{{ url_for('profile.index') }}"><i class="bi bi-person-circle me-2"></i>My profile</a></li>
             <li><a class="dropdown-item" href="{{ url_for('findings.index', assignee='__none__', status='active') }}"><i class="bi bi-inbox me-2"></i>Unassigned findings</a></li>
             {% if can('admin') %}<li><a class="dropdown-item" href="{{ url_for('admin.users') }}"><i class="bi bi-people me-2"></i>Manage users</a></li>{% endif %}
             <li><button class="dropdown-item" type="button" data-theme-toggle><i class="bi bi-circle-half me-2"></i>Toggle dark mode</button></li>

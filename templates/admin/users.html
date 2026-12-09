@@ -2,11 +2,14 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Users{% endblock %}
 {% block content %}
-{{ ui.page_head('Users & access', 'New registrations wait here for approval. Roles: viewer (read-only), analyst (import, update, verify), admin (users and risk model).') }}
+{% call ui.page_head('Users & access', 'New registrations wait here for approval. Roles: viewer (read-only), analyst (import, update, verify), admin (users and risk model).') %}
+  <span class="small text-2" data-tip="Active users who sign in with an authenticator app"><i class="bi bi-shield-check me-1"></i>Two-factor sign-in: <b>{{ mfa }}</b> of {{ active }} active users</span>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.export_data') }}"><i class="bi bi-file-earmark-zip me-1"></i>Export data</a>
+{% endcall %}
 <div class="row g-3">
   <div class="col-xl-8">
     <div class="card-x"><div class="table-wrap"><table class="table-x">
-      <thead><tr>{% for key, label in [('user', 'User'), ('email', 'Email'), ('status', 'Status'), ('role', 'Role'), ('last_login', 'Last login')] %}<th>{{ ui.sort_link(label, key, filters, sort) }}</th>{% endfor %}<th></th></tr></thead>
+      <thead><tr>{% for key, label in [('user', 'User'), ('email', 'Email'), ('status', 'Status'), ('role', 'Role'), ('mfa', '2FA'), ('last_login', 'Last login')] %}<th>{{ ui.sort_link(label, key, filters, sort) }}</th>{% endfor %}<th></th></tr></thead>
       <tbody>{% for u in users %}<tr>
         <td><b>{{ u.full_name }}</b><div class="small text-3 mono">{{ u.username }}</div></td>
         <td class="small">{{ u.email or '—' }}</td>
@@ -14,7 +17,8 @@
         <td>{% if u.id != g.user.id and u.status != 'pending' %}<form method="post" action="{{ url_for('admin.user_action', user_id=u.id, action='role') }}">{{ ui.csrf() }}
             <select class="form-select form-select-sm w-auto" name="role" data-autosubmit aria-label="Role">{% for r in ['viewer', 'analyst', 'admin'] %}<option {{ 'selected' if u.role == r }}>{{ r }}</option>{% endfor %}</select></form>
           {% else %}<span class="role-pill">{{ u.role }}</span>{% endif %}</td>
-        <td class="small">{{ u.last_login|datetime if u.last_login else 'never' }}</td>
+        <td>{% if u.totp_enabled %}<span class="badge-x st-fixed" data-tip="Authenticator app since {{ u.totp_enabled_at|datetime }}"><i class="bi bi-shield-check me-1"></i>On</span>{% else %}<span class="badge-x tag">Off</span>{% endif %}</td>
+        <td class="small">{{ u.last_login|datetime if u.last_login else 'never' }}{% if u.locked %}<div class="overdue"><i class="bi bi-lock me-1"></i>Locked until {{ u.locked_until|datetime }}</div>{% endif %}</td>
         <td class="text-end">{% if u.id != g.user.id %}
           {% if u.status == 'pending' %}
           <form method="post" action="{{ url_for('admin.user_action', user_id=u.id, action='approve') }}" class="d-inline-flex gap-1">{{ ui.csrf() }}
@@ -22,6 +26,8 @@
             <button class="btn btn-success btn-sm">Approve</button></form>
           <form method="post" action="{{ url_for('admin.user_action', user_id=u.id, action='reject') }}" class="d-inline" data-confirm="Reject and delete this registration?">{{ ui.csrf() }}<button class="btn btn-outline-danger btn-sm">Reject</button></form>
           {% else %}
+          {% if u.locked %}<form method="post" action="{{ url_for('admin.user_action', user_id=u.id, action='unlock') }}" class="d-inline">{{ ui.csrf() }}<button class="btn btn-ghost btn-sm"><i class="bi bi-unlock me-1"></i>Unlock</button></form>{% endif %}
+          {% if u.totp_enabled %}<form method="post" action="{{ url_for('admin.user_action', user_id=u.id, action='reset2fa') }}" class="d-inline" data-confirm="Reset two-factor sign-in for {{ u.username }}? Use this when they lost their phone and recovery codes.">{{ ui.csrf() }}<button class="btn btn-ghost btn-sm">Reset 2FA</button></form>{% endif %}
           <form method="post" action="{{ url_for('admin.user_action', user_id=u.id, action='toggle') }}" class="d-inline">{{ ui.csrf() }}<button class="btn btn-ghost btn-sm">{{ 'Disable' if u.status == 'active' else 'Enable' }}</button></form>
           {% endif %}{% else %}<span class="small text-3">you</span>{% endif %}</td>
       </tr>{% endfor %}</tbody></table></div></div>

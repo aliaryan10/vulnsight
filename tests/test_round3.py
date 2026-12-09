@@ -9,6 +9,10 @@ Groups
   FilterTests         dropdown filters are staged: Apply and Reset on every filter bar, no auto-submit
   SearchSyntaxTests   field:value search on each page, combined terms, grouped global search, help menu
   PrefixTests         Non-CVE references use VSA-; an existing database is migrated from SYN-
+  ProfileTests        display name, email and password changes
+  TwoFactorTests      TOTP (RFC 6238 vectors), offline QR code, set-up, sign-in, recovery codes, admin view
+  AccountSecurityTests persistent lock-out, admin unlock, idle session timeout
+  DataExportTests     admin ZIP of CSV files with the full dataset
   SortTests           every sortable header toggles asc / desc, shows an arrow, keeps the sort in the URL and pages
 """
 import csv
@@ -592,6 +596,228 @@ class PrefixTests(unittest.TestCase):
                     if name.endswith((".py", ".html", ".js")):
                         with open(os.path.join(dirpath, name), encoding="utf-8") as fh:
                             self.assertNotIn("SYN-", fh.read(), name)
+
+
+
+class ProfileTests(unittest.TestCase):
+    def setUp(self):
+        self.app, self.tmp = make_app()
+        self.c = login(self.app, "analyst", "Analyst@123")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def user(self):
+        conn = database.connect(self.app.config["DATABASE"])
+        row = conn.execute("SELECT * FROM users WHERE username = 'analyst'").fetchone()
+        conn.close()
+        return row
+
+    def test_profile_page_and_menu_link(self):
+        self.assertIn('href="/profile/"', self.c.get("/").text)
+        html = self.c.get("/profile/").text
+        for text in ("Display name", "Change password", "Two-factor sign-in", "Recent account activity"):
+            self.assertIn(text, html)
+
+    def test_change_name_and_email(self):
+        r = self.c.post("/profile/", data={"csrf_token": csrf(self.c, "/profile/"), "full_name": "Dana Analyst",
+                                           "email": "dana@example.org"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual((self.user()["full_name"], self.user()["email"]), ("Dana Analyst", "dana@example.org"))
+        r = self.c.post("/profile/", data={"csrf_token": csrf(self.c, "/profile/"), "full_name": "D",
+                                           "email": "not-an-email"})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("Enter a valid email address", r.text)
+        self.assertEqual(self.user()["full_name"], "Dana Analyst")
+
+    def test_change_password(self):
+        tok = csrf(self.c, "/profile/")
+        self.c.post("/profile/password", data={"csrf_token": tok, "current": "wrong", "new": "N3w!Password",
+                                               "confirm": "N3w!Password"})
+        self.assertIn("current password is not correct", self.c.get("/profile/").text)
+        self.c.post("/profile/password", data={"csrf_token": tok, "current": "Analyst@123", "new": "short",
+                                               "confirm": "short"})
+        self.assertIn("at least 10 characters", self.c.get("/profile/").text)
+        r = self.c.post("/profile/password", data={"csrf_token": tok, "current": "Analyst@123",
+                                                   "new": "N3w!Password", "confirm": "N3w!Password"})
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(self.user()["password_changed_at"])
+        fresh = login(self.app, "analyst", "N3w!Password")
+        self.assertEqual(fresh.get("/").status_code, 200)
+        self.assertEqual(login(self.app, "analyst", "Analyst@123").get("/").status_code, 302)
+
+
+class TwoFactorTests(unittest.TestCase):
+    def setUp(self):
+        self.app, self.tmp = make_app()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_rfc_vectors(self):
+        from core import totp
+        key = b"12345678901234567890"
+        for t, code in ((59, "94287082"), (1111111109, "07081804"), (1234567890, "89005924"),
+                        (2000000000, "69279037")):
+            self.assertEqual(totp.hotp(key, t // 30, 8), code)
+
+    def test_qr_code_is_offline_svg(self):
+        from core import qr
+        m = qr.matrix("otpauth://totp/VulnSight:analyst?secret=JBSWY3DPEHPK3PXP&issuer=VulnSight")
+        self.assertEqual(len(m), 4 * 5 + 17)                                  # version 5
+        for x, y in ((0, 0), (len(m) - 7, 0), (0, len(m) - 7)):              # three finder patterns
+            self.assertTrue(all(m[y][x + i] for i in range(7)))
+        self.assertTrue(qr.svg("hello").startswith("<svg"))
+
+    def enable(self, c):
+        from core import totp
+        html = c.get("/profile/two-factor/setup").text
+        self.assertIn("<svg", html)
+        key = re.search(r'id="secretKey">([A-Z2-7 ]+)<', html).group(1).replace(" ", "")
+        r = c.post("/profile/two-factor/setup", data={"csrf_token": csrf(c, "/profile/"), "code": "000000"})
+        self.assertIn("does not match", r.text)
+        r = c.post("/profile/two-factor/setup", data={"csrf_token": csrf(c, "/profile/"), "code": totp.code_at(key)})
+        self.assertEqual(r.status_code, 302)
+        page = c.get("/profile/two-factor/recovery-codes").text
+        codes = re.findall(r"<span>([a-z2-9]{5}-[a-z2-9]{5})</span>", page)
+        self.assertEqual(len(codes), 10)
+        self.assertNotIn("<span>" + codes[0], c.get("/profile/two-factor/recovery-codes", follow_redirects=True).text)
+        return key, codes
+
+    def sign_in(self, user, pw):
+        c = self.app.test_client()
+        tok = re.search(r'name="csrf_token" value="([^"]+)"', c.get("/login").text).group(1)
+        r = c.post("/login", data={"username": user, "password": pw, "csrf_token": tok})
+        return c, r
+
+    def test_setup_sign_in_and_recovery(self):
+        from core import totp
+        c = login(self.app, "analyst", "Analyst@123")
+        key, codes = self.enable(c)
+        conn = database.connect(self.app.config["DATABASE"])
+        self.assertEqual(conn.execute("SELECT totp_enabled FROM users WHERE username = 'analyst'").fetchone()[0], 1)
+        stored = [r[0] for r in conn.execute("SELECT code_hash FROM recovery_codes")]
+        self.assertTrue(stored and all(codes[0] not in h for h in stored))            # hashed, not plain
+        conn.execute("UPDATE users SET totp_last_step = NULL")                       # allow the same step again
+        conn.commit()
+        conn.close()
+        # the password alone does not sign in
+        c2, r = self.sign_in("analyst", "Analyst@123")
+        self.assertIn("/login/two-factor", r.headers["Location"])
+        self.assertEqual(c2.get("/").status_code, 302)
+        tok = csrf(c2, "/login/two-factor")
+        r = c2.post("/login/two-factor", data={"csrf_token": tok, "code": "123456"})
+        self.assertIn("not valid", r.text)
+        r = c2.post("/login/two-factor", data={"csrf_token": tok, "code": totp.code_at(key)})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(c2.get("/").status_code, 200)
+        # the same code cannot be replayed
+        c3, _ = self.sign_in("analyst", "Analyst@123")
+        r = c3.post("/login/two-factor", data={"csrf_token": csrf(c3, "/login/two-factor"), "code": totp.code_at(key)})
+        self.assertIn("not valid", r.text)
+        # a recovery code works once
+        r = c3.post("/login/two-factor", data={"csrf_token": csrf(c3, "/login/two-factor"), "method": "recovery",
+                                               "code": codes[0].upper().replace("-", "")})
+        self.assertEqual(r.status_code, 302)
+        c4, _ = self.sign_in("analyst", "Analyst@123")
+        r = c4.post("/login/two-factor", data={"csrf_token": csrf(c4, "/login/two-factor"), "method": "recovery",
+                                               "code": codes[0]})
+        self.assertIn("not valid or has already been used", r.text)
+        # admins see who has two-factor sign-in, and can reset it
+        admin = login(self.app)
+        html = admin.get("/users").text
+        self.assertIn("Two-factor sign-in: <b>1</b>", html)
+        self.assertIn("Reset 2FA", html)
+        conn = database.connect(self.app.config["DATABASE"])
+        uid = conn.execute("SELECT id FROM users WHERE username = 'analyst'").fetchone()[0]
+        conn.close()
+        admin.post(f"/users/{uid}/reset2fa", data={"csrf_token": csrf(admin, "/users")})
+        _, r = self.sign_in("analyst", "Analyst@123")
+        self.assertNotIn("two-factor", r.headers["Location"])
+
+    def test_disable_needs_password_and_code(self):
+        from core import totp
+        c = login(self.app, "analyst", "Analyst@123")
+        key, codes = self.enable(c)
+        c.post("/profile/two-factor/disable", data={"csrf_token": csrf(c, "/profile/"), "password": "Analyst@123",
+                                                    "code": "000000"})
+        conn = database.connect(self.app.config["DATABASE"])
+        self.assertEqual(conn.execute("SELECT totp_enabled FROM users WHERE username = 'analyst'").fetchone()[0], 1)
+        c.post("/profile/two-factor/disable", data={"csrf_token": csrf(c, "/profile/"), "password": "Analyst@123",
+                                                    "code": codes[1]})
+        self.assertEqual(conn.execute("SELECT totp_enabled FROM users WHERE username = 'analyst'").fetchone()[0], 0)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM recovery_codes").fetchone()[0], 0)
+        conn.close()
+
+    def test_second_factor_failures_lock_the_account(self):
+        c = login(self.app, "analyst", "Analyst@123")
+        self.enable(c)
+        c2, _ = self.sign_in("analyst", "Analyst@123")
+        for _ in range(self.app.config["MAX_LOGIN_ATTEMPTS"]):
+            c2.post("/login/two-factor", data={"csrf_token": csrf(c2, "/login"), "code": "000000"})
+        conn = database.connect(self.app.config["DATABASE"])
+        self.assertIsNotNone(conn.execute("SELECT locked_until FROM users WHERE username = 'analyst'").fetchone()[0])
+        conn.close()
+
+
+class AccountSecurityTests(unittest.TestCase):
+    def setUp(self):
+        self.app, self.tmp = make_app()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_lockout_is_stored_and_admin_can_unlock(self):
+        for _ in range(self.app.config["MAX_LOGIN_ATTEMPTS"]):
+            login(self.app, "viewer", "wrong")
+        conn = database.connect(self.app.config["DATABASE"])
+        row = conn.execute("SELECT id, locked_until FROM users WHERE username = 'viewer'").fetchone()
+        conn.close()
+        self.assertIsNotNone(row["locked_until"])
+        self.assertEqual(login(self.app, "viewer", "Viewer@123").get("/").status_code, 302)   # still locked
+        from core import security
+        security._failed_logins.clear()                     # a restart forgets memory, not the lock
+        self.assertEqual(login(self.app, "viewer", "Viewer@123").get("/").status_code, 302)
+        admin = login(self.app)
+        self.assertIn("Unlock", admin.get("/users").text)
+        admin.post(f"/users/{row['id']}/unlock", data={"csrf_token": csrf(admin, "/users")})
+        self.assertEqual(login(self.app, "viewer", "Viewer@123").get("/").status_code, 200)
+
+    def test_idle_timeout(self):
+        c = login(self.app)
+        self.assertEqual(c.get("/").status_code, 200)
+        with c.session_transaction() as s:
+            s["last_seen"] -= self.app.config["IDLE_TIMEOUT_MINUTES"] * 60 + 5
+        r = c.get("/findings/")
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("/login", r.headers["Location"])
+        self.assertIn("without activity", c.get("/login").text)
+
+
+class DataExportTests(unittest.TestCase):
+    def test_zip_of_csv_files(self):
+        import zipfile
+        app, tmp = make_app()
+        try:
+            seed_small(app, hosts=10, per_host=30)
+            c = login(app)
+            r = c.get("/admin/export-data.zip")
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.mimetype, "application/zip")
+            z = zipfile.ZipFile(io.BytesIO(r.data))
+            self.assertEqual(set(z.namelist()), {"README.txt", "assets.csv", "vulnerabilities.csv", "findings.csv",
+                                                 "scans.csv"})
+            conn = database.connect(app.config["DATABASE"])
+            for name in ("assets", "vulnerabilities", "findings", "scans"):
+                rows = list(csv.reader(io.TextIOWrapper(z.open(f"{name}.csv"), encoding="utf-8")))
+                self.assertEqual(len(rows) - 1, conn.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0], name)
+            self.assertTrue(any(cell.startswith("'=") for row in csv.reader(
+                io.TextIOWrapper(z.open("vulnerabilities.csv"), encoding="utf-8")) for cell in row))   # formula-safe
+            self.assertIn("DATA_EXPORT", [r[0] for r in conn.execute("SELECT action FROM audit_log")])
+            conn.close()
+            self.assertIn(login(app, "analyst", "Analyst@123").get("/admin/export-data.zip").status_code, (302, 403))
+        finally:
+            tmp.cleanup()
 
 
 if __name__ == "__main__":

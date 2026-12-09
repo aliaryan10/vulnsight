@@ -2,6 +2,7 @@
 import csv
 import io
 import json
+import zipfile
 from math import ceil
 
 from flask import Response, abort, current_app, request
@@ -140,3 +141,57 @@ def page_query(q: str, scope: str):
     query = search.parse(q, search.SCOPES[scope])
     search.conditions(query, scope)
     return query
+
+
+class _Pipe(io.RawIOBase):
+    """Write-only, non-seekable buffer that a ZipFile writes into while the response reads from it."""
+    def __init__(self):
+        self.chunks, self.size = [], 0
+
+    def writable(self):
+        return True
+
+    def write(self, b):
+        self.chunks.append(bytes(b))
+        self.size += len(b)
+        return len(b)
+
+    def take(self) -> bytes:
+        out, self.chunks, self.size = b"".join(self.chunks), [], 0
+        return out
+
+
+def zip_csv_response(filename: str, tables: list, readme: str = "") -> Response:
+    """Stream a ZIP of CSV files. tables: [(name.csv, sql)]. Each table is read from a dedicated
+    connection in batches and compressed on the fly, so the full 500,000-finding dataset never
+    sits in memory and the download starts at once."""
+    path = current_app.config["DATABASE"]
+
+    def generate():
+        pipe = _Pipe()
+        conn = connect(path)
+        try:
+            with zipfile.ZipFile(pipe, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+                if readme:
+                    zf.writestr("README.txt", readme)
+                for name, sql in tables:
+                    with zf.open(name, "w", force_zip64=True) as raw:
+                        text = io.TextIOWrapper(raw, encoding="utf-8", newline="")
+                        w = csv.writer(text)
+                        cur = conn.execute(sql)
+                        w.writerow([d[0] for d in cur.description])
+                        while True:
+                            batch = cur.fetchmany(2000)
+                            if not batch:
+                                break
+                            w.writerows([safe_cell(v) for v in r] for r in batch)
+                            if pipe.size >= CHUNK:
+                                yield pipe.take()
+                        text.flush()
+                        text.detach()
+                    yield pipe.take()
+            yield pipe.take()
+        finally:
+            conn.close()
+    return Response(generate(), mimetype="application/zip",
+                    headers={"Content-Disposition": f"attachment; filename={filename}"})

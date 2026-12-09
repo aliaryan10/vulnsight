@@ -6,7 +6,11 @@ application itself follows secure-development practice:
 
   * Authentication     - salted password hashes (Werkzeug scrypt/pbkdf2)
   * Authorisation      - role-based access control: admin / analyst / viewer
-  * Brute-force guard  - account lock-out after repeated failed logins
+  * Brute-force guard  - account lock-out after repeated failed logins (stored on the user,
+                         so it survives a restart; unknown usernames are tracked in memory)
+  * Two-factor sign-in - optional TOTP authenticator app with recovery codes (core/totp.py)
+  * Session timeout    - signed out after IDLE_TIMEOUT_MINUTES without activity, and after
+                         PERMANENT_SESSION_LIFETIME in any case
   * CSRF protection    - per-session token required on every POST form
   * Security headers   - CSP with nonces, X-Frame-Options, nosniff, etc.
   * Audit logging      - logins, imports, status changes, settings changes
@@ -16,6 +20,7 @@ from __future__ import annotations
 import re
 import secrets
 import time
+from datetime import datetime, timedelta
 from functools import wraps
 
 from flask import abort, current_app, flash, g, redirect, request, session, url_for
@@ -58,9 +63,22 @@ def password_problems(password: str, username: str = "") -> list[str]:
     return problems
 
 
+def _seconds_until(iso: str | None) -> int:
+    if not iso:
+        return 0
+    try:
+        left = (datetime.fromisoformat(iso) - datetime.fromisoformat(now_iso())).total_seconds()
+    except ValueError:
+        return 0
+    return max(0, int(left))
+
+
 def is_locked(username: str) -> int:
     """Return seconds remaining if the account is locked, else 0."""
-    entry = _failed_logins.get(username)
+    row = get_db().execute("SELECT locked_until FROM users WHERE username = ?", (username,)).fetchone()
+    if row:
+        return _seconds_until(row["locked_until"])
+    entry = _failed_logins.get(username)            # unknown usernames: same behaviour, kept in memory
     if not entry:
         return 0
     count, since = entry
@@ -72,6 +90,31 @@ def is_locked(username: str) -> int:
     return 0
 
 
+def record_failure(username: str) -> bool:
+    """Count a failed password or second-factor attempt. Returns True when this locks the account."""
+    conn = get_db()
+    row = conn.execute("SELECT id, failed_logins FROM users WHERE username = ?", (username,)).fetchone()
+    limit = current_app.config["MAX_LOGIN_ATTEMPTS"]
+    if row:
+        count = (row["failed_logins"] or 0) + 1
+        until = None
+        if count >= limit:
+            until = (datetime.fromisoformat(now_iso())
+                     + timedelta(seconds=current_app.config["LOCKOUT_SECONDS"])).strftime("%Y-%m-%d %H:%M:%S")
+            count = 0
+        conn.execute("UPDATE users SET failed_logins = ?, locked_until = COALESCE(?, locked_until) WHERE id = ?",
+                     (count, until, row["id"]))
+        conn.commit()
+        return until is not None
+    count, since = _failed_logins.get(username, [0, time.time()])
+    _failed_logins[username] = [count + 1, since]
+    return count + 1 >= limit
+
+
+def clear_failures(user_id: int) -> None:
+    execute("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?", (user_id,))
+
+
 def authenticate(username: str, password: str):
     """Check credentials. Returns the user row or None."""
     username = (username or "").strip().lower()
@@ -80,9 +123,8 @@ def authenticate(username: str, password: str):
     valid = check_password_hash(user["password_hash"] if user else hash_password("dummy"), password or "")
     if user and valid:
         _failed_logins.pop(username, None)
-        return user          # caller checks user["status"] (pending / disabled)
-    count, since = _failed_logins.get(username, [0, time.time()])
-    _failed_logins[username] = [count + 1, since]
+        return user          # caller checks status, then the second factor, then clears the counter
+    record_failure(username)
     return None
 
 
@@ -90,12 +132,21 @@ def login_user(user) -> None:
     session.clear()                              # prevents session fixation
     session["user_id"] = user["id"]
     session["csrf_token"] = secrets.token_hex(32)
+    session["last_seen"] = time.time()
     session.permanent = True
-    execute("UPDATE users SET last_login = ? WHERE id = ?", (now_iso(), user["id"]))
+    execute("UPDATE users SET last_login = ?, failed_logins = 0, locked_until = NULL WHERE id = ?",
+            (now_iso(), user["id"]))
 
 
 def load_current_user() -> None:
     uid = session.get("user_id")
+    idle = current_app.config.get("IDLE_TIMEOUT_MINUTES", 30) * 60
+    if uid and idle and time.time() - session.get("last_seen", time.time()) > idle:
+        session.clear()                          # idle timeout
+        g.timed_out = True
+        uid = None
+    elif uid and request.endpoint not in ("static", "intel.job_status"):
+        session["last_seen"] = time.time()       # background polling does not keep a session alive
     g.user = get_db().execute("SELECT id, username, full_name, email, role FROM users WHERE id = ? AND status = 'active'",
                               (uid,)).fetchone() if uid else None
 
@@ -105,7 +156,10 @@ def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
         if g.get("user") is None:
-            return redirect(url_for("auth.login", next=request.path))
+            if g.get("timed_out"):
+                minutes = current_app.config.get("IDLE_TIMEOUT_MINUTES", 30)
+                flash(f"You were signed out after {minutes} minutes without activity. Please sign in again.", "info")
+            return redirect(url_for("auth.login", next=request.full_path.rstrip("?")))
         return view(*args, **kwargs)
     return wrapped
 

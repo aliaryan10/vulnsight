@@ -277,3 +277,54 @@ CREATE TABLE IF NOT EXISTS audit_log (
     ip_address TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- One-time recovery codes for two-factor sign-in (stored as salted hashes).
+CREATE TABLE IF NOT EXISTS recovery_codes (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash  TEXT    NOT NULL,
+    used_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_recovery_user ON recovery_codes(user_id);
+
+-- Analyst comments on a finding.
+CREATE TABLE IF NOT EXISTS finding_comments (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    finding_id INTEGER NOT NULL REFERENCES findings(id) ON DELETE CASCADE,
+    username   TEXT    NOT NULL,
+    body       TEXT    NOT NULL,
+    created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_comments_finding ON finding_comments(finding_id, id);
+
+-- Named filter sets a user saved on a list page (the query string is stored).
+CREATE TABLE IF NOT EXISTS saved_filters (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    username   TEXT    NOT NULL,
+    page       TEXT    NOT NULL CHECK (page IN ('findings', 'assets', 'vulnerabilities')),
+    name       TEXT    NOT NULL,
+    query      TEXT    NOT NULL,
+    created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (username, page, name)
+);
+
+-- Risk acceptance / exception workflow: requested by an analyst, approved by an
+-- administrator other than the requester, in force until expires_on, then the
+-- finding returns to the remediation queue automatically.
+CREATE TABLE IF NOT EXISTS risk_exceptions (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    finding_id    INTEGER NOT NULL REFERENCES findings(id) ON DELETE CASCADE,
+    reason        TEXT    NOT NULL,
+    compensating  TEXT,
+    requested_by  TEXT    NOT NULL,
+    requested_at  TEXT    NOT NULL,
+    approver      TEXT,
+    expires_on    TEXT    NOT NULL,
+    status        TEXT    NOT NULL DEFAULT 'Pending'
+                  CHECK (status IN ('Pending', 'Approved', 'Rejected', 'Expired', 'Revoked')),
+    decided_by    TEXT,
+    decided_at    TEXT,
+    decision_note TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_exc_finding ON risk_exceptions(finding_id, id);
+CREATE INDEX IF NOT EXISTS idx_exc_status  ON risk_exceptions(status, expires_on);

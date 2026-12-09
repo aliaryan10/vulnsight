@@ -4,11 +4,11 @@ from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template
 from core import methodology
 from core import analytics
 from core import reference as ref
-from core.database import get_db
+from core.database import get_db, now_iso
 from core.risk_engine import (COMPONENTS, DEFAULT_BANDS, DEFAULT_BUDGET, DEFAULT_CONTROLS_CAP, DEFAULT_SLA_DAYS,
                               RULE_TEXT, Model, calculate, load_model, recalculate_all, save_model)
 from core.security import USERNAME_RE, audit, create_user, login_required, password_problems, role_required
-from routes import Sort, paginate
+from routes import Sort, paginate, zip_csv_response
 
 bp = Blueprint("admin", __name__)
 
@@ -132,7 +132,7 @@ AUDIT_SORTS = {"when": ("id", "desc"), "user": ("username", "asc"), "action": ("
 USER_SORTS = {"user": ("username", "asc"), "email": ("email", "asc", True),
               "status": ("CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END", "asc"),
               "role": ("CASE role WHEN 'admin' THEN 0 WHEN 'analyst' THEN 1 ELSE 2 END", "asc"),
-              "last_login": ("last_login", "desc", True)}
+              "last_login": ("last_login", "desc", True), "mfa": ("totp_enabled", "desc")}
 
 
 @bp.route("/audit")
@@ -171,9 +171,13 @@ def users():
             flash(f"User {username} created.", "success")
         return redirect(url_for("admin.users"))
     sort = Sort(USER_SORTS, "status")
-    rows = conn.execute(f"""SELECT id, username, full_name, email, role, status, last_login, created_at FROM users
+    rows = conn.execute(f"""SELECT id, username, full_name, email, role, status, last_login, created_at,
+                                   totp_enabled, totp_enabled_at, locked_until,
+                                   locked_until > datetime('now') AS locked FROM users
                             ORDER BY {sort.sql}""").fetchall()
-    return render_template("admin/users.html", users=rows, sort=sort, filters=request.args)
+    mfa = sum(1 for r in rows if r["totp_enabled"] and r["status"] == "active")
+    active = sum(1 for r in rows if r["status"] == "active")
+    return render_template("admin/users.html", users=rows, sort=sort, filters=request.args, mfa=mfa, active=active)
 
 
 @bp.route("/users/<int:user_id>/<action>", methods=["POST"])
@@ -196,6 +200,14 @@ def user_action(user_id, action):
         new = "disabled" if user["status"] == "active" else "active"
         conn.execute("UPDATE users SET status = ? WHERE id = ?", (new, user_id))
         msg = f"{user['username']} {new}."
+    elif action == "reset2fa" and user["totp_enabled"]:
+        conn.execute("UPDATE users SET totp_enabled = 0, totp_secret = NULL, totp_last_step = NULL, "
+                     "totp_enabled_at = NULL WHERE id = ?", (user_id,))
+        conn.execute("DELETE FROM recovery_codes WHERE user_id = ?", (user_id,))
+        msg = f"Two-factor sign-in reset for {user['username']}; they can set it up again from their profile."
+    elif action == "unlock":
+        conn.execute("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?", (user_id,))
+        msg = f"{user['username']} unlocked."
     elif action == "role":
         role = request.form.get("role")
         if role not in ("viewer", "analyst", "admin"):
@@ -209,3 +221,26 @@ def user_action(user_id, action):
     flash(msg, "success")
     return redirect(url_for("admin.users"))
 
+
+
+EXPORT_TABLES = [
+    ("assets.csv", "SELECT * FROM assets ORDER BY id"),
+    ("vulnerabilities.csv", "SELECT * FROM vulnerabilities ORDER BY id"),
+    ("findings.csv", "SELECT * FROM findings ORDER BY id"),
+    ("scans.csv", "SELECT * FROM scans ORDER BY id"),
+]
+
+
+@bp.route("/admin/export-data.zip")
+@role_required("admin")
+def export_data():
+    """Full dataset as a ZIP of CSV files (assets, vulnerabilities, findings, scans)."""
+    conn = get_db()
+    counts = {name: conn.execute(f"SELECT COUNT(*) FROM {name[:-4]}").fetchone()[0] for name, _ in EXPORT_TABLES}
+    stamp = now_iso()
+    readme = (f"VulnSight data export\nCreated {stamp} UTC by {g.user['username']}\n\n"
+              + "\n".join(f"{name:22} {n:>9,} rows" for name, n in counts.items())
+              + "\n\nOne row per record, all columns, UTF-8 CSV. Values starting with = + - @ are prefixed\n"
+                "with an apostrophe so spreadsheet programs do not run them as formulas.\n")
+    audit("DATA_EXPORT", ", ".join(f"{k} {v}" for k, v in counts.items()))
+    return zip_csv_response(f"vulnsight-data-{stamp[:10]}.zip", EXPORT_TABLES, readme)
