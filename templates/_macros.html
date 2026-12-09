@@ -75,10 +75,13 @@
   {% else %}<span class="text-2">{{ date|date }}</span>{% endif %}
 {%- endmacro %}
 
-{% macro sort_link(label, key, filters, default='') -%}
-  {% set current = filters.get('sort', default) %}
-  {% set args = dict(filters) %}{% set _ = args.update({'sort': key, 'page': 1}) %}
-  <a class="sort-link {{ 'active' if current == key }}" href="?{{ args|urlencode }}">{{ label }}{% if current == key %} <i class="bi bi-arrow-down-short"></i>{% endif %}</a>
+{# Sortable column header: click to sort, click again to reverse. `sort` is a routes.Sort. #}
+{% macro sort_link(label, key, filters, sort) -%}
+  {% set active = sort.key == key %}
+  {% set args = dict(filters) %}{% set _ = args.update({sort.param: key, sort.dir_param: sort.next_dir(key), 'page': 1}) %}
+  {% set _ = args.pop('qpage', none) %}{% set _ = args.pop('lpage', none) %}
+  <a class="sort-link {{ 'active' if active }}" href="?{{ args|urlencode }}"
+     title="Sort by {{ label|striptags|lower }} ({{ 'ascending' if sort.next_dir(key) == 'asc' else 'descending' }})">{{ label }}<i class="bi bi-{{ ('arrow-up' if sort.dir == 'asc' else 'arrow-down') if active else 'arrow-down-up' }} sort-ico"></i></a>
 {%- endmacro %}
 
 {% macro pager(p, filters, page_key='page') -%}

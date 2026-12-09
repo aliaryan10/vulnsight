@@ -36,7 +36,7 @@
 <div class="card-x" style="border-top-left-radius:0">
   {% if tab == 'queue' %}
   <div class="table-wrap"><table class="table-x">
-    <thead><tr><th>Finding</th><th>Asset</th><th>Risk</th><th>Status</th><th class="num-cell">Waiting</th>{% if can('analyst') %}<th>Verify</th>{% endif %}</tr></thead>
+    <thead><tr><th>{{ ui.sort_link('Finding', 'finding', filters, qsort) }}</th><th>{{ ui.sort_link('Asset', 'asset', filters, qsort) }}</th><th>{{ ui.sort_link('Risk', 'risk', filters, qsort) }}</th><th>{{ ui.sort_link('Status', 'status', filters, qsort) }}</th><th class="num-cell">{{ ui.sort_link('Waiting', 'waiting', filters, qsort) }}</th>{% if can('analyst') %}<th>Verify</th>{% endif %}</tr></thead>
     <tbody>
     {% for f in queue %}
       <tr>
@@ -56,9 +56,10 @@
   {{ ui.pager(qpager, qargs) }}
   {% else %}
   <form class="filter-bar" method="get"><input type="hidden" name="tab" value="log">
+    {% for k in ['sort', 'dir'] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}
     {{ ui.select('result', ['Verified Fixed', 'Still Vulnerable'], filters.get('result'), 'Any result') }}</form>
   <div class="table-wrap"><table class="table-x">
-    <thead><tr><th>When</th><th>Finding</th><th>Method</th><th>Result</th><th class="num-cell">Risk before → after</th><th>By</th></tr></thead>
+    <thead><tr><th>{{ ui.sort_link('When', 'when', filters, lsort) }}</th><th>{{ ui.sort_link('Finding', 'finding', filters, lsort) }}</th><th>{{ ui.sort_link('Method', 'method', filters, lsort) }}</th><th>{{ ui.sort_link('Result', 'result', filters, lsort) }}</th><th class="num-cell">{{ ui.sort_link('Risk before → after', 'risk', filters, lsort) }}</th><th>{{ ui.sort_link('By', 'by', filters, lsort) }}</th></tr></thead>
     <tbody>
     {% for r in log %}
       <tr data-href="{{ url_for('findings.detail', finding_id=r.finding_id) }}">

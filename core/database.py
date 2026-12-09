@@ -64,6 +64,23 @@ def _migrate(conn: sqlite3.Connection) -> None:
         if column not in cols:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ctype}")
     _rename_synthetic_source(conn)
+    _analyze_new_indexes(conn)
+
+
+def _analyze_new_indexes(conn: sqlite3.Connection) -> None:
+    """Without statistics SQLite may pick a poor index for the 500,000 findings (seconds instead
+    of milliseconds), so gather them once for any index that has none yet."""
+    try:
+        have = {r[0] for r in conn.execute("SELECT DISTINCT idx FROM sqlite_stat1")}
+    except sqlite3.OperationalError:          # never analysed
+        have = set()
+    if not conn.execute("SELECT 1 FROM findings LIMIT 1").fetchone():
+        return
+    missing = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index' "
+                                          "AND tbl_name = 'findings' AND sql IS NOT NULL") if r[0] not in have]
+    if missing:
+        conn.commit()
+        conn.execute("ANALYZE")
 
 
 def _rename_synthetic_source(conn: sqlite3.Connection) -> None:

@@ -16,7 +16,7 @@
 
 <div class="card-x">
   <form class="filter-bar" method="get">
-    {% for k in ['sort', 'kev', 'active'] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}
+    {% for k in ['sort', 'dir', 'kev', 'active'] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}
     <input type="hidden" name="page" value="1">
     <input class="form-control grow" type="search" name="q" value="{{ filters.get('q', '') }}" placeholder="CVE- / SYN- / SCN- reference, CWE-79, title or product…">
     {{ ui.select('source', ['NVD', 'Non-CVE', 'Scanner'], filters.get('source'), 'Any source', {'NVD': 'CVE (NVD)', 'Non-CVE': 'Non-CVE', 'Scanner': 'Scanner check'}) }}
@@ -35,9 +35,9 @@
     {% endfor %}
   </div>
   <div class="table-wrap"><table class="table-x">
-    <thead><tr><th>{{ ui.sort_link('Reference', 'ref', filters) }}</th><th>Title</th><th>{{ ui.sort_link('CVSS', 'cvss', filters) }}</th>
-      <th>{{ ui.sort_link('EPSS', 'epss', filters) }}</th><th>Exploitation</th>
-      <th class="num-cell">{{ ui.sort_link('Active findings', 'findings', filters, 'findings') }}</th><th class="num-cell">{{ ui.sort_link('Assets', 'assets', filters) }}</th></tr></thead>
+    <thead><tr><th>{{ ui.sort_link('Reference', 'ref', filters, sort) }}</th><th>{{ ui.sort_link('Title', 'title', filters, sort) }}</th><th>{{ ui.sort_link('CVSS', 'cvss', filters, sort) }}</th>
+      <th>{{ ui.sort_link('EPSS', 'epss', filters, sort) }}</th><th>{{ ui.sort_link('Exploitation', 'exploit', filters, sort) }}</th>
+      <th class="num-cell">{{ ui.sort_link('Active findings', 'findings', filters, sort) }}</th><th class="num-cell">{{ ui.sort_link('Assets', 'assets', filters, sort) }}</th></tr></thead>
     <tbody>
     {% for v in vulns %}
       <tr data-href="{{ url_for('vulns.detail', vuln_id=v.id) }}">

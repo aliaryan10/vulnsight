@@ -6,7 +6,7 @@
 <div class="row g-3">
   <div class="col-xl-8">
     <div class="card-x"><div class="table-wrap"><table class="table-x">
-      <thead><tr><th>User</th><th>Email</th><th>Status</th><th>Role</th><th>Last login</th><th></th></tr></thead>
+      <thead><tr>{% for key, label in [('user', 'User'), ('email', 'Email'), ('status', 'Status'), ('role', 'Role'), ('last_login', 'Last login')] %}<th>{{ ui.sort_link(label, key, filters, sort) }}</th>{% endfor %}<th></th></tr></thead>
       <tbody>{% for u in users %}<tr>
         <td><b>{{ u.full_name }}</b><div class="small text-3 mono">{{ u.username }}</div></td>
         <td class="small">{{ u.email or '—' }}</td>

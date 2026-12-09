@@ -9,6 +9,40 @@ from flask import Response, abort, current_app, request
 from core.database import connect
 
 
+class Sort:
+    """Sortable table columns, read from ?sort=<key>&dir=asc|desc (or a prefixed pair).
+
+    columns maps a key to (SQL expression, default direction[, nullable]). Clicking a header
+    sorts by that column in its default direction; clicking it again flips it.
+    The SQL is built only from the whitelisted expressions, never from the URL."""
+
+    def __init__(self, columns: dict, default: str, tiebreak: str = "id", prefix: str = "", args=None):
+        args = request.args if args is None else args
+        self.param, self.dir_param = prefix + "sort", prefix + "dir"
+        self.columns = columns
+        self.defaults = {k: v[1] for k, v in columns.items()}
+        key = args.get(self.param)
+        self.key = key if key in columns else default
+        direction = args.get(self.dir_param)
+        self.dir = direction if direction in ("asc", "desc") else self.defaults[self.key]
+        self.explicit = key in columns
+        spec = columns[self.key]
+        order = self.dir.upper()
+        # SQLite puts NULLs first in ascending order; for nullable columns (third item True)
+        # keep them last. Not added otherwise, because it stops SQLite from using an index.
+        nulls = " NULLS LAST" if len(spec) > 2 and spec[2] and self.dir == "asc" else ""
+        parts = [f"{e.strip()} {order}{nulls}" for e in spec[0].split(",")]
+        if tiebreak:
+            parts.append(f"{tiebreak} {order}")
+        self.sql = ", ".join(parts)
+
+    def next_dir(self, key: str) -> str:
+        """Direction a click on `key` should request."""
+        if key == self.key:
+            return "asc" if self.dir == "desc" else "desc"
+        return self.defaults.get(key, "asc")
+
+
 def paginate(conn, select_sql: str, count_sql: str, params: list, per_page: int):
     """
     Run `select_sql` with LIMIT/OFFSET for the current ?page=.

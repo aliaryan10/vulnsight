@@ -3,11 +3,13 @@ tests/test_round3.py - Tests for the third improvement round (run: python -m uni
 
 Groups
   ExportTests         every CSV / JSON export downloads completely (streamed from its own connection)
+  SortTests           every sortable header toggles asc / desc, shows an arrow, keeps the sort in the URL and pages
 """
 import csv
 import io
 import json
 import os
+import re
 import sys
 import unittest
 
@@ -79,6 +81,70 @@ class ExportTests(unittest.TestCase):
     def test_unknown_format_is_404(self):
         for url in ("/findings/export.xml", "/assets/export.xml", "/vulnerabilities/export.xml"):
             self.assertEqual(self.client.get(url).status_code, 404, url)
+
+
+
+class SortTests(unittest.TestCase):
+    PAGES = ["/findings/", "/assets/", "/vulnerabilities/", "/remediation/", "/remediation/reassessment?tab=queue",
+             "/remediation/reassessment?tab=log", "/import/", "/users", "/audit"]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app, cls.tmp = make_app(PAGE_SIZE=25)
+        seed_small(cls.app)
+        cls.client = login(cls.app)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def cvss_column(self, html):
+        return [float(x) for x in re.findall(r'title="CVSS ([0-9.]+)"', html)]
+
+    def test_every_table_has_sortable_headers(self):
+        for url in self.PAGES:
+            html = self.client.get(url).text
+            self.assertIn('class="sort-link', html, url)
+            self.assertRegex(html, r"bi-arrow-(up|down) sort-ico", url)      # the active column shows its direction
+
+    def test_click_toggles_direction(self):
+        html = self.client.get("/findings/?sort=cvss&dir=desc").text
+        # the active CVSS header now links to ascending, other headers to their own default
+        self.assertIn("sort=cvss&amp;dir=asc", html)
+        self.assertIn("bi-arrow-down sort-ico", html)
+        html = self.client.get("/findings/?sort=cvss&dir=asc").text
+        self.assertIn("sort=cvss&amp;dir=desc", html)
+        self.assertIn("bi-arrow-up sort-ico", html)
+
+    def test_order_follows_direction(self):
+        down = self.cvss_column(self.client.get("/findings/?sort=cvss&dir=desc").text)
+        up = self.cvss_column(self.client.get("/findings/?sort=cvss&dir=asc").text)
+        self.assertEqual(down, sorted(down, reverse=True))
+        self.assertEqual(up, sorted(up))
+        self.assertGreater(down[0], up[0])
+
+    def test_pagination_keeps_sort(self):
+        html = self.client.get("/findings/?sort=cvss&dir=asc&page=2").text
+        self.assertRegex(html, r'href="\?[^"]*sort=cvss[^"]*dir=asc[^"]*page=3')
+        page1 = self.cvss_column(self.client.get("/findings/?sort=cvss&dir=asc&page=1").text)
+        page2 = self.cvss_column(self.client.get("/findings/?sort=cvss&dir=asc&page=2").text)
+        self.assertLessEqual(page1[-1], page2[0])
+
+    def test_unknown_sort_is_ignored(self):
+        r = self.client.get("/findings/?sort=id;DROP TABLE findings&dir=sideways")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("bi-arrow-down sort-ico", r.text)                   # falls back to risk, descending
+
+    def test_sort_class(self):
+        from routes import Sort
+        with self.app.test_request_context("/?sort=b&dir=asc"):
+            s = Sort({"a": ("x", "desc"), "b": ("y", "desc", True)}, "a")
+            self.assertEqual((s.key, s.dir), ("b", "asc"))
+            self.assertEqual(s.sql, "y ASC NULLS LAST, id ASC")
+            self.assertEqual((s.next_dir("b"), s.next_dir("a")), ("desc", "desc"))
+        with self.app.test_request_context("/?osort=a"):
+            s = Sort({"a": ("x", "desc")}, "a", prefix="o", tiebreak="")
+            self.assertEqual((s.param, s.sql), ("osort", "x DESC"))
 
 
 if __name__ == "__main__":

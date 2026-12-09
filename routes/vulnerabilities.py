@@ -17,12 +17,15 @@ from core.database import bump_data_version, get_db, now_iso
 from core.enrichment import apply_nvd, enrich_nvd, lookup_cve, refresh_epss
 from core.risk_engine import rescore_vulnerability, vuln_factors
 from core.security import audit, login_required, role_required
-from routes import export_response, paginate
+from routes import Sort, export_response, paginate
 
 bp = Blueprint("vulns", __name__, url_prefix="/vulnerabilities")
 CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,}$")
-SORTS = {"findings": "open_findings DESC, id", "cvss": "cvss_score DESC, open_findings DESC",
-         "epss": "epss IS NULL, epss DESC", "newest": "published DESC", "ref": "vuln_ref", "assets": "affected_assets DESC"}
+SORTS = {"findings": ("open_findings", "desc"), "cvss": ("cvss_score", "desc"), "epss": ("epss", "desc", True),
+         "newest": ("published", "desc", True), "ref": ("vuln_ref", "asc"), "title": ("title", "asc"),
+         "exploit": ("in_kev, CASE exploit_maturity WHEN 'High' THEN 4 WHEN 'Functional' THEN 3 "
+                     "WHEN 'Proof-of-Concept' THEN 2 WHEN 'Unproven' THEN 1 ELSE 0 END", "desc"),
+         "assets": ("affected_assets", "desc")}
 
 
 def vuln_filters(args):
@@ -60,17 +63,17 @@ def vuln_filters(args):
 def index():
     conn = get_db()
     where, params = vuln_filters(request.args)
-    order = SORTS.get(request.args.get("sort"), SORTS["findings"])
+    sort = Sort(SORTS, "findings")
     rows, pager = paginate(conn, f"""SELECT id, vuln_ref, source, title, technology, cwe, cvss_score, severity, epss,
                                             in_kev, exploit_maturity, intel_status, open_findings, affected_assets
-                                       FROM vulnerabilities {where} ORDER BY {order}""",
+                                       FROM vulnerabilities {where} ORDER BY {sort.sql}""",
                            f"SELECT COUNT(*) FROM vulnerabilities {where}", params, current_app.config["PAGE_SIZE"])
     techs = [r[0] for r in conn.execute("SELECT DISTINCT technology FROM vulnerabilities WHERE technology IS NOT NULL ORDER BY 1")]
     counts = conn.execute("""SELECT COUNT(*) total, SUM(source = 'NVD') nvd, SUM(source = 'Non-CVE') syn,
                                     SUM(source = 'Scanner') scn, SUM(in_kev) kev, SUM(intel_status = 'Pending') pending
                                FROM vulnerabilities""").fetchone()
     return render_template("vulns/list.html", vulns=rows, pager=pager, filters=request.args, techs=techs,
-                           counts=counts, maturities=list(ref.EXPLOIT_MATURITY))
+                           counts=counts, maturities=list(ref.EXPLOIT_MATURITY), sort=sort)
 
 
 @bp.route("/export.<fmt>")
@@ -84,7 +87,7 @@ def export(fmt):
         abort(404)
     audit("EXPORT", f"vulnerabilities as {fmt}")
     return export_response(fmt, "vulnerabilities", cols,
-                           f"SELECT {', '.join(cols)} FROM vulnerabilities {where} ORDER BY {SORTS['findings']}", params)
+                           f"SELECT {', '.join(cols)} FROM vulnerabilities {where} ORDER BY {Sort(SORTS, 'findings').sql}", params)
 
 
 @bp.route("/<int:vuln_id>")

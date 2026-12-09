@@ -9,13 +9,18 @@ from core.database import get_db
 from core.risk_engine import COMPONENTS, RULE_TEXT, asset_factors, load_model, vuln_factors
 from core.security import audit, login_required, role_required
 from core.workflow import STATUSES, WorkflowError, allowed_next, assign, change_status, touch
-from routes import export_response, paginate
+from routes import Sort, export_response, paginate
 
 bp = Blueprint("findings", __name__, url_prefix="/findings")
 
-SORTS = {"risk": "f.risk_score DESC, f.id", "cvss": "f.cvss_score DESC, f.risk_score DESC",
-         "due": "f.due_date ASC, f.risk_score DESC", "newest": "f.first_seen DESC, f.id DESC",
-         "id": "f.id", "gaps": "f.gaps DESC, f.risk_score DESC"}
+SORTS = {"id": ("f.id", "desc"), "vuln": ("v.vuln_ref", "asc"), "asset": ("a.hostname", "asc"),
+         "cvss": ("f.cvss_score", "desc"), "risk": ("f.risk_score", "desc"), "priority": ("f.priority", "asc"),
+         "status": ("f.status", "asc"), "due": ("f.due_date", "asc", True), "newest": ("f.first_seen", "desc"),
+         "gaps": ("f.gaps", "desc")}
+
+
+def findings_sort(args=None):
+    return Sort(SORTS, "risk", tiebreak="f.id", args=args)
 SEVERITY_RANGES = {"Critical": (9, 10.1), "High": (7, 9), "Medium": (4, 7), "Low": (0.01, 4), "Info": (-1, 0.01)}
 ASSET_FILTERS = {"exposure": "exposure", "device_class": "device_class", "function": "business_function",
                  "environment": "environment", "owner_role": "owner_role", "privilege": "privilege_level"}
@@ -121,12 +126,12 @@ def index():
         if conn.execute("SELECT 1 FROM findings WHERE id = ?", (fid,)).fetchone():
             return redirect(url_for("findings.detail", finding_id=fid))
     where, params = build_filters(request.args)
-    order = SORTS.get(request.args.get("sort"), SORTS["risk"])
-    rows, pager = paginate(conn, f"{SELECT} {where} ORDER BY {order}",
+    sort = findings_sort()
+    rows, pager = paginate(conn, f"{SELECT} {where} ORDER BY {sort.sql}",
                            f"SELECT COUNT(*) FROM findings f {where}", params, current_app.config["PAGE_SIZE"])
     _c, _p, kind = interpret_search(q)
     return render_template("findings/list.html", findings=rows, pager=pager, filters=request.args,
-                           statuses=STATUSES, search_kind=kind, teams=ref.REMEDIATION_TEAMS)
+                           statuses=STATUSES, search_kind=kind, teams=ref.REMEDIATION_TEAMS, sort=sort)
 
 
 @bp.route("/export.<fmt>")
@@ -139,7 +144,7 @@ def export(fmt):
                      f.risk_score, f.priority, f.c_severity, f.c_business, f.c_exposure, f.c_exploit, f.c_access,
                      f.c_controls, f.rules, f.status, f.assigned_to, f.due_date, f.first_seen, f.fixed_at, f.closed_at
                 FROM findings f JOIN assets a ON a.id = f.asset_id JOIN vulnerabilities v ON v.id = f.vuln_id
-                {where} ORDER BY {SORTS.get(request.args.get('sort'), SORTS['risk'])}"""
+                {where} ORDER BY {findings_sort().sql}"""
     cols = ["finding_id", "asset_tag", "hostname", "ip_address", "asset_type", "owner_role", "business_function",
             "environment", "exposure", "vuln_ref", "title", "cwe", "cvss_score", "in_kev", "epss", "risk_score",
             "priority", "pts_severity", "pts_business", "pts_exposure", "pts_exploit", "pts_access", "pts_controls",

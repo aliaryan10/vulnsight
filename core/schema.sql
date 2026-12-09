@@ -202,11 +202,21 @@ CREATE TABLE IF NOT EXISTS findings (
     UNIQUE (asset_id, vuln_id, port)                -- de-duplication
 );
 CREATE INDEX IF NOT EXISTS idx_f_status_risk ON findings(status, risk_score DESC);
-CREATE INDEX IF NOT EXISTS idx_f_risk        ON findings(risk_score DESC);
+-- ascending indexes serve both sort directions (read backwards for DESC, id tie-break included)
+DROP INDEX IF EXISTS idx_f_risk;
+CREATE INDEX IF NOT EXISTS idx_f_risk_score  ON findings(risk_score);
 CREATE INDEX IF NOT EXISTS idx_f_prio_status ON findings(priority, status);
 CREATE INDEX IF NOT EXISTS idx_f_vuln        ON findings(vuln_id, status);
 CREATE INDEX IF NOT EXISTS idx_f_asset       ON findings(asset_id, status);
 CREATE INDEX IF NOT EXISTS idx_f_closed      ON findings(closed_at);
+-- sortable columns of the findings list (500,000 rows): each sort, in either direction, reads an index
+CREATE INDEX IF NOT EXISTS idx_f_cvss        ON findings(cvss_score);
+CREATE INDEX IF NOT EXISTS idx_f_due         ON findings(due_date);
+CREATE INDEX IF NOT EXISTS idx_f_first_seen  ON findings(first_seen);
+CREATE INDEX IF NOT EXISTS idx_f_status      ON findings(status, due_date);
+CREATE INDEX IF NOT EXISTS idx_f_status_closed ON findings(status, closed_at);
+CREATE INDEX IF NOT EXISTS idx_f_status_seen ON findings(status, first_seen);
+CREATE INDEX IF NOT EXISTS idx_f_priority    ON findings(priority);
 
 -- Full audit trail of the remediation workflow.
 CREATE TABLE IF NOT EXISTS remediation_history (

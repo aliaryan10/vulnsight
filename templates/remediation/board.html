@@ -24,7 +24,11 @@
     {% endfor %}
     {% if filters|length %}<a class="btn btn-ghost btn-sm ms-auto" href="{{ url_for('remediation.board') }}">Reset</a>{% endif %}
   </form>
-  <div class="result-note">Each column shows the {{ limit }} highest-risk findings (Closed: most recent). The count is the full total for the filters.</div>
+  <div class="result-note d-flex flex-wrap align-items-center gap-3">
+    <span>Each column shows {{ limit }} findings in the chosen order{% if not card_sort.explicit %} (Closed: most recent){% endif %}. The count is the full total for the filters.</span>
+    <span class="ms-auto d-inline-flex gap-3 align-items-center"><span class="text-3">Order cards by</span>
+      {{ ui.sort_link('Risk', 'risk', filters, card_sort) }}{{ ui.sort_link('Due date', 'due', filters, card_sort) }}{{ ui.sort_link('Detected', 'detected', filters, card_sort) }}</span>
+  </div>
 </div>
 
 <div class="board mb-3" id="board" data-transitions="{{ transitions|tojson|forceescape }}" data-move-url="{{ url_for('remediation.move') }}">
@@ -48,9 +52,9 @@
 
 <div class="row g-3">
   <div class="col-xl-7">
-    <div class="card-x h-100"><div class="card-head"><div><h2>Overdue P1 / P2</h2><p class="hint">Past their SLA, highest risk first.</p></div><a class="small" href="{{ url_for('findings.index', overdue=1) }}">All overdue</a></div>
+    <div class="card-x h-100"><div class="card-head"><div><h2>Overdue P1 / P2</h2><p class="hint">Past their SLA, the ten {{ 'highest-risk' if overdue_sort.key == 'risk' else 'first in the chosen order' }}.</p></div><a class="small" href="{{ url_for('findings.index', overdue=1) }}">All overdue</a></div>
       <div class="table-wrap"><table class="table-x compact">
-        <thead><tr><th>Finding</th><th>Team</th><th>Due</th><th class="num-cell">Days late</th></tr></thead>
+        <thead><tr><th>{{ ui.sort_link('Finding', 'finding', filters, overdue_sort) }}</th><th>{{ ui.sort_link('Team', 'team', filters, overdue_sort) }}</th><th>{{ ui.sort_link('Due', 'due', filters, overdue_sort) }}</th><th class="num-cell">{{ ui.sort_link('Days late', 'late', filters, overdue_sort) }}</th></tr></thead>
         <tbody>{% for f in overdue %}<tr data-href="{{ url_for('findings.detail', finding_id=f.id) }}">
           <td class="title-cell"><span class="t">{{ f.title }}</span><span class="s">{{ f.id|fref }} · {{ f.hostname }} · {{ f.priority }}</span></td>
           <td class="small text-nowrap">{{ f.assigned_to or 'Unassigned' }}</td><td class="small text-nowrap">{{ f.due_date|date }}</td><td class="num-cell overdue">{{ f.days_late }}</td></tr>
@@ -59,7 +63,7 @@
   <div class="col-xl-5">
     <div class="card-x h-100"><div class="card-head"><div><h2>Team workload</h2><p class="hint">Active findings per remediation team.</p></div></div>
       <div class="table-wrap"><table class="table-x compact">
-        <thead><tr><th>Team</th><th class="num-cell">Active</th><th class="num-cell">P1</th><th class="num-cell">Overdue</th></tr></thead>
+        <thead><tr><th>{{ ui.sort_link('Team', 'team', filters, workload_sort) }}</th><th class="num-cell">{{ ui.sort_link('Active', 'open', filters, workload_sort) }}</th><th class="num-cell">{{ ui.sort_link('P1', 'p1', filters, workload_sort) }}</th><th class="num-cell">{{ ui.sort_link('Overdue', 'overdue', filters, workload_sort) }}</th></tr></thead>
         <tbody>{% for w in workload %}<tr data-href="{{ url_for('findings.index', assignee='__none__' if w.team == 'Unassigned' else w.team, status='active') }}">
           <td>{{ w.team }}</td><td class="num-cell">{{ w.open|num }}</td><td class="num-cell">{{ w.p1|num }}</td><td class="num-cell">{{ w.overdue|num }}</td></tr>{% endfor %}</tbody></table></div></div>
   </div>

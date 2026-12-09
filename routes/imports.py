@@ -9,9 +9,14 @@ from core.database import get_db
 from core.enrichment import enrich_nvd
 from core.importer import ImportErrorInvalid, run_import
 from core.security import audit, login_required, role_required
+from routes import Sort, paginate
 
 bp = Blueprint("imports", __name__, url_prefix="/import")
 
+SCAN_SORTS = {"name": ("name", "asc"), "type": ("scan_type", "asc"), "source": ("source", "asc"),
+              "imported": ("datetime(imported_at)", "desc"), "records": ("records_total", "desc"),
+              "new": ("records_new", "desc"), "updated": ("records_updated", "desc"),
+              "closed": ("records_closed", "desc"), "reopened": ("records_reopened", "desc")}
 TEMPLATES = {   # downloadable example files (live in data/samples)
     "findings": "findings_template.csv",
     "assets": "assets_template.csv",
@@ -24,8 +29,10 @@ TEMPLATES = {   # downloadable example files (live in data/samples)
 @bp.route("/")
 @login_required
 def index():
-    scans = get_db().execute("SELECT * FROM scans ORDER BY datetime(imported_at) DESC, id DESC LIMIT 30").fetchall()
-    return render_template("imports/index.html", scans=scans, templates=TEMPLATES)
+    sort = Sort(SCAN_SORTS, "imported")
+    scans, pager = paginate(get_db(), f"SELECT * FROM scans ORDER BY {sort.sql}", "SELECT COUNT(*) FROM scans", [], 15)
+    return render_template("imports/index.html", scans=scans, pager=pager, sort=sort, filters=request.args,
+                           templates=TEMPLATES)
 
 
 @bp.route("/", methods=["POST"])

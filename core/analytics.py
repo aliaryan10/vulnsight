@@ -132,7 +132,7 @@ def top_findings(conn, limit=10) -> list:
     return conn.execute(f"""
         SELECT f.id, f.risk_score, f.priority, f.status, f.is_kev, f.cvss_score, f.due_date, f.rules,
                v.vuln_ref, v.title, v.cve_id, a.hostname, a.asset_tag, a.owner_role, a.exposure
-          FROM findings f INDEXED BY idx_f_risk
+          FROM findings f INDEXED BY idx_f_risk_score
           JOIN assets a ON a.id = f.asset_id JOIN vulnerabilities v ON v.id = f.vuln_id
          WHERE f.{ACTIVE} ORDER BY f.risk_score DESC LIMIT ?""", (limit,)).fetchall()
 

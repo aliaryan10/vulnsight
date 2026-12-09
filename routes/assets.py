@@ -13,12 +13,15 @@ from core.database import bump_data_version, get_db, now_iso
 from core.importer import asset_values, next_asset_tag
 from core.risk_engine import asset_factors, rescore_asset
 from core.security import audit, login_required, role_required
-from routes import export_response, paginate
+from routes import Sort, export_response, paginate
 
 bp = Blueprint("assets", __name__, url_prefix="/assets")
 
-SORTS = {"risk": "risk_total DESC, id", "max": "max_risk DESC, id", "tag": "asset_tag", "name": "hostname",
-         "criticality": "criticality DESC, risk_total DESC", "findings": "open_findings DESC", "p1": "p1_findings DESC, risk_total DESC"}
+SORTS = {"risk": ("risk_total", "desc"), "max": ("max_risk", "desc"), "tag": ("asset_tag", "asc"),
+         "name": ("hostname", "asc"), "owner": ("owner_role", "asc"), "function": ("business_function", "asc"),
+         "criticality": ("criticality", "desc"), "exposure": ("CASE exposure WHEN 'Internet-facing' THEN 4 "
+                                                          "WHEN 'DMZ' THEN 3 WHEN 'Internal' THEN 2 ELSE 1 END", "desc"),
+         "findings": ("open_findings", "desc"), "p1": ("p1_findings", "desc")}
 FILTERS = {"type": "asset_type", "device_class": "device_class", "exposure": "exposure", "function": "business_function",
            "environment": "environment", "owner_role": "owner_role", "privilege": "privilege_level",
            "sensitivity": "data_sensitivity", "site": "site"}
@@ -47,11 +50,11 @@ def asset_filters(args):
 def index():
     conn = get_db()
     where, params = asset_filters(request.args)
-    order = SORTS.get(request.args.get("sort"), SORTS["risk"])
-    rows, pager = paginate(conn, f"SELECT * FROM assets {where} ORDER BY {order}",
+    sort = Sort(SORTS, "risk")
+    rows, pager = paginate(conn, f"SELECT * FROM assets {where} ORDER BY {sort.sql}",
                            f"SELECT COUNT(*) FROM assets {where}", params, current_app.config["PAGE_SIZE"])
     sites = [r[0] for r in conn.execute("SELECT DISTINCT site FROM assets WHERE site IS NOT NULL ORDER BY 1")]
-    return render_template("assets/list.html", assets=rows, pager=pager, filters=request.args, sites=sites)
+    return render_template("assets/list.html", assets=rows, pager=pager, filters=request.args, sites=sites, sort=sort)
 
 
 @bp.route("/export.<fmt>")
@@ -66,7 +69,7 @@ def export(fmt):
         abort(404)
     audit("EXPORT", f"assets as {fmt}")
     return export_response(fmt, "assets", cols,
-                           f"SELECT {', '.join(cols)} FROM assets {where} ORDER BY {SORTS['risk']}", params)
+                           f"SELECT {', '.join(cols)} FROM assets {where} ORDER BY {Sort(SORTS, 'risk').sql}", params)
 
 
 @bp.route("/<int:asset_id>")

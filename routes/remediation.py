@@ -6,10 +6,19 @@ from core import reference as ref
 from core.database import get_db
 from core.security import audit, login_required, role_required
 from core.workflow import ALLOWED_TRANSITIONS, STATUSES, WorkflowError, change_status, verify_finding
-from routes import paginate
+from routes import Sort, paginate
 
 bp = Blueprint("remediation", __name__, url_prefix="/remediation")
 BOARD_LIMIT = 25   # cards per column (highest risk first); the column header shows the full count
+CARD_SORTS = {"risk": ("f.risk_score", "desc"), "due": ("f.due_date", "asc", True), "detected": ("f.first_seen", "desc")}
+OVERDUE_SORTS = {"finding": ("f.id", "asc"), "team": ("f.assigned_to", "asc", True), "due": ("f.due_date", "asc", True),
+                 "late": ("julianday('now') - julianday(f.due_date)", "desc"), "risk": ("f.risk_score", "desc")}
+WORKLOAD_SORTS = {"team": ("team", "asc"), "open": ("open", "desc"), "p1": ("p1", "desc"),
+                  "overdue": ("overdue", "desc")}
+QUEUE_SORTS = {"finding": ("f.id", "asc"), "asset": ("a.hostname", "asc"), "risk": ("f.risk_score", "desc"),
+               "status": ("f.status", "desc"), "waiting": ("f.fixed_at", "asc", True)}
+LOG_SORTS = {"when": ("r.performed_at", "desc"), "finding": ("r.finding_id", "asc"), "method": ("r.method", "asc"),
+             "result": ("r.result", "asc"), "risk": ("r.score_before", "desc"), "by": ("r.performed_by", "asc")}
 
 
 def board_filters(args):
@@ -39,9 +48,12 @@ def board():
     extra = (" AND " + " AND ".join(where)) if where else ""
     counts = dict(conn.execute(f"SELECT status, COUNT(*) FROM findings f WHERE 1 = 1{extra} GROUP BY status",
                                params).fetchall())
+    card_sort = Sort(CARD_SORTS, "risk", tiebreak="f.id", prefix="c")
+    overdue_sort = Sort(OVERDUE_SORTS, "risk", tiebreak="f.id", prefix="o")
+    workload_sort = Sort(WORKLOAD_SORTS, "p1", tiebreak="team", prefix="w")
     columns = {}
     for status in STATUSES:
-        order = "f.closed_at DESC" if status == "Closed" else "f.risk_score DESC"
+        order = "f.closed_at DESC" if status == "Closed" and not card_sort.explicit else card_sort.sql
         columns[status] = {
             "count": counts.get(status, 0),
             "items": conn.execute(
@@ -52,18 +64,19 @@ def board():
                 (status, *params, BOARD_LIMIT)).fetchall(),
         }
     overdue = conn.execute(
-        """SELECT f.id, f.priority, f.due_date, f.assigned_to, v.title, a.hostname,
+        f"""SELECT f.id, f.priority, f.due_date, f.assigned_to, v.title, a.hostname,
                   CAST(julianday('now') - julianday(f.due_date) AS INTEGER) AS days_late
              FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id JOIN assets a ON a.id = f.asset_id
-            WHERE f.status != 'Closed' AND f.priority IN ('P1', 'P2') AND f.due_date < date('now')
-            ORDER BY f.priority, f.risk_score DESC LIMIT 10""").fetchall()
+            WHERE f.status IN ('Open', 'In Progress', 'Fixed', 'Retest') AND f.priority IN ('P1', 'P2') AND f.due_date < date('now')
+            ORDER BY {overdue_sort.sql} LIMIT 10""").fetchall()
     workload = conn.execute(
-        """SELECT COALESCE(assigned_to, 'Unassigned') AS team, COUNT(*) AS open,
+        f"""SELECT COALESCE(assigned_to, 'Unassigned') AS team, COUNT(*) AS open,
                   SUM(priority = 'P1') AS p1, SUM(due_date < date('now')) AS overdue
-             FROM findings WHERE status != 'Closed' GROUP BY team ORDER BY p1 DESC, open DESC""").fetchall()
+             FROM findings WHERE status IN ('Open', 'In Progress', 'Fixed', 'Retest') GROUP BY team ORDER BY {workload_sort.sql}""").fetchall()
     return render_template("remediation/board.html", columns=columns, overdue=overdue, workload=workload,
                            kpi=analytics.kpis(conn), filters=request.args, transitions=ALLOWED_TRANSITIONS,
-                           teams=ref.REMEDIATION_TEAMS, functions=ref.BUSINESS_FUNCTIONS, limit=BOARD_LIMIT)
+                           teams=ref.REMEDIATION_TEAMS, functions=ref.BUSINESS_FUNCTIONS, limit=BOARD_LIMIT,
+                           card_sort=card_sort, overdue_sort=overdue_sort, workload_sort=workload_sort)
 
 
 @bp.route("/move", methods=["POST"])
@@ -86,12 +99,14 @@ def reassessment():
     """Verification queue, reassessment log and before/after evidence."""
     conn = get_db()
     tab = request.args.get("tab", "queue")
+    qsort = Sort(QUEUE_SORTS, "risk", tiebreak="f.id")
+    lsort = Sort(LOG_SORTS, "when", tiebreak="r.id")
     queue, qpager = paginate(
-        conn, """SELECT f.id, f.status, f.priority, f.risk_score, f.fixed_at, f.assigned_to, f.reopen_count,
+        conn, f"""SELECT f.id, f.status, f.priority, f.risk_score, f.fixed_at, f.assigned_to, f.reopen_count,
                         v.title, v.vuln_ref, a.hostname, a.ip_address,
                         CAST(julianday('now') - julianday(f.fixed_at) AS INTEGER) AS waiting
                    FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id JOIN assets a ON a.id = f.asset_id
-                  WHERE f.status IN ('Fixed', 'Retest') ORDER BY f.status DESC, f.risk_score DESC""",
+                  WHERE f.status IN ('Fixed', 'Retest') ORDER BY {qsort.sql}""",
         "SELECT COUNT(*) FROM findings WHERE status IN ('Fixed', 'Retest')", [], 15)
     result = request.args.get("result", "")
     cond = "WHERE r.result = ?" if result in ("Verified Fixed", "Still Vulnerable") else ""
@@ -99,11 +114,11 @@ def reassessment():
         conn, f"""SELECT r.*, v.title, v.vuln_ref, a.hostname, s.name AS scan_name FROM reassessments r
                     JOIN findings f ON f.id = r.finding_id JOIN vulnerabilities v ON v.id = f.vuln_id
                     JOIN assets a ON a.id = f.asset_id LEFT JOIN scans s ON s.id = r.scan_id
-                    {cond} ORDER BY r.performed_at DESC, r.id DESC""",
+                    {cond} ORDER BY {lsort.sql}""",
         f"SELECT COUNT(*) FROM reassessments r {cond}", [result] if cond else [], 15)
     return render_template("remediation/reassessment.html", queue=queue, qpager=qpager, log=log, lpager=lpager,
                            stats=analytics.reassessment_stats(conn), ba=analytics.before_after(conn),
-                           tab=tab, filters=request.args)
+                           tab=tab, filters=request.args, qsort=qsort, lsort=lsort)
 
 
 @bp.route("/<int:finding_id>/verify", methods=["POST"])

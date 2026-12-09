@@ -22,7 +22,7 @@
 
 <div class="card-x">
   <form class="filter-bar" method="get">
-    {% for k in ['status', 'kev', 'overdue', 'gaps', 'rules', 'asset', 'vuln', 'assignee', 'sort'] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}
+    {% for k in ['status', 'kev', 'overdue', 'gaps', 'rules', 'asset', 'vuln', 'assignee', 'sort', 'dir'] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}
     <input type="hidden" name="page" value="1">
     <input class="form-control grow" type="search" name="q" value="{{ filters.get('q', '') }}" placeholder="Finding #, CVE / SYN- / SCN- ref, AST- tag, IP, CWE, host, product…">
     {{ ui.select('priority', ['P1', 'P2', 'P3', 'P4'], filters.get('priority'), 'Any priority', PRIORITY_LABELS) }}
@@ -61,18 +61,18 @@
       <table class="table-x">
         <thead><tr>
           {% if can('analyst') %}<th style="width:30px"><input class="form-check-input" type="checkbox" id="selectAll" aria-label="Select all"></th>{% endif %}
-          <th>{{ ui.sort_link('ID', 'id', filters) }}</th>
-          <th>Vulnerability</th><th>Asset &amp; owner</th>
-          <th>{{ ui.sort_link('CVSS', 'cvss', filters) }}</th>
-          <th>{{ ui.sort_link('Risk', 'risk', filters, 'risk') }}</th>
-          <th>Priority</th><th>Status</th>
-          <th>{{ ui.sort_link('Due', 'due', filters) }}</th>
+          <th>{{ ui.sort_link('ID', 'id', filters, sort) }}</th>
+          <th>{{ ui.sort_link('Vulnerability', 'vuln', filters, sort) }}</th><th>{{ ui.sort_link('Asset &amp; owner'|safe, 'asset', filters, sort) }}</th>
+          <th>{{ ui.sort_link('CVSS', 'cvss', filters, sort) }}</th>
+          <th>{{ ui.sort_link('Risk', 'risk', filters, sort) }}</th>
+          <th>{{ ui.sort_link('Priority', 'priority', filters, sort) }}</th><th>{{ ui.sort_link('Status', 'status', filters, sort) }}</th>
+          <th>{{ ui.sort_link('Due', 'due', filters, sort) }}</th>
         </tr></thead>
         <tbody>
         {% for f in findings %}
           <tr data-href="{{ url_for('findings.detail', finding_id=f.id) }}">
             {% if can('analyst') %}<td><input class="form-check-input row-check" type="checkbox" name="ids" value="{{ f.id }}" aria-label="Select {{ f.id|fref }}"></td>{% endif %}
-            <td class="mono small text-2">{{ f.id|fref }}</td>
+            <td class="mono small text-2 text-nowrap">{{ f.id|fref }}</td>
             <td class="title-cell"><span class="t">{{ f.title }}</span>
               <span class="s"><span class="mono">{{ f.vuln_ref }}</span>{% if f.port %} · port {{ f.port }}{% endif %} {{ ui.kev(f.is_kev) }}
                 {% if f.rules %}<span class="badge-x rule-badge" title="Guard-rail rule applied">{{ f.rules }}</span>{% endif %}

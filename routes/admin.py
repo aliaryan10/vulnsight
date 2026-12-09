@@ -8,7 +8,7 @@ from core.database import get_db
 from core.risk_engine import (COMPONENTS, DEFAULT_BANDS, DEFAULT_BUDGET, DEFAULT_CONTROLS_CAP, DEFAULT_SLA_DAYS,
                               RULE_TEXT, Model, calculate, load_model, recalculate_all, save_model)
 from core.security import USERNAME_RE, audit, create_user, login_required, password_problems, role_required
-from routes import paginate
+from routes import Sort, paginate
 
 bp = Blueprint("admin", __name__)
 
@@ -127,16 +127,26 @@ def risk_preview():
                    rules=[f"{x}: {RULE_TEXT[x]}" for x in r.rules], gaps=r.gaps)
 
 
+AUDIT_SORTS = {"when": ("id", "desc"), "user": ("username", "asc"), "action": ("action", "asc"),
+               "details": ("details", "asc"), "ip": ("ip_address", "asc", True)}
+USER_SORTS = {"user": ("username", "asc"), "email": ("email", "asc", True),
+              "status": ("CASE status WHEN 'pending' THEN 0 WHEN 'active' THEN 1 ELSE 2 END", "asc"),
+              "role": ("CASE role WHEN 'admin' THEN 0 WHEN 'analyst' THEN 1 ELSE 2 END", "asc"),
+              "last_login": ("last_login", "desc", True)}
+
+
 @bp.route("/audit")
 @role_required("admin")
 def audit_log():
     conn = get_db()
     action = request.args.get("action", "")
     where = "WHERE action = ?" if action else ""
-    rows, pager = paginate(conn, f"SELECT * FROM audit_log {where} ORDER BY id DESC",
+    sort = Sort(AUDIT_SORTS, "when")
+    rows, pager = paginate(conn, f"SELECT * FROM audit_log {where} ORDER BY {sort.sql}",
                            f"SELECT COUNT(*) FROM audit_log {where}", [action] if action else [], 40)
     actions = [r[0] for r in conn.execute("SELECT DISTINCT action FROM audit_log ORDER BY 1")]
-    return render_template("admin/audit.html", rows=rows, pager=pager, actions=actions, filters=request.args)
+    return render_template("admin/audit.html", rows=rows, pager=pager, actions=actions, filters=request.args,
+                           sort=sort)
 
 
 @bp.route("/users", methods=["GET", "POST"])
@@ -160,9 +170,10 @@ def users():
             audit("USER_CREATE", f"{username} ({role})")
             flash(f"User {username} created.", "success")
         return redirect(url_for("admin.users"))
-    rows = conn.execute("""SELECT id, username, full_name, email, role, status, last_login, created_at FROM users
-                            ORDER BY status = 'pending' DESC, id""").fetchall()
-    return render_template("admin/users.html", users=rows)
+    sort = Sort(USER_SORTS, "status")
+    rows = conn.execute(f"""SELECT id, username, full_name, email, role, status, last_login, created_at FROM users
+                            ORDER BY {sort.sql}""").fetchall()
+    return render_template("admin/users.html", users=rows, sort=sort, filters=request.args)
 
 
 @bp.route("/users/<int:user_id>/<action>", methods=["POST"])

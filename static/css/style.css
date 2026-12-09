@@ -214,6 +214,10 @@ a.kpi:hover { text-decoration: none; border-color: var(--border-strong); box-sha
 .num-cell { text-align: right; font-variant-numeric: tabular-nums; }
 .sort-link { color: var(--text-3); }
 .sort-link.active { color: var(--accent-text); }
+.sort-link { white-space: nowrap; text-decoration: none; }
+.sort-link:hover { color: var(--text); }
+.sort-ico { margin-left: .25rem; font-size: .8em; }
+.sort-link:not(.active) .sort-ico { opacity: .4; }
 
 .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border); }
 .filter-bar .form-select, .filter-bar .form-control { width: auto; min-width: 128px; max-width: 220px; height: 34px; font-size: 13px; padding-top: 4px; padding-bottom: 4px; }
