@@ -41,7 +41,7 @@
         <div class="d-flex justify-content-between align-items-center">{{ ui.priority(f.priority) }}<span class="small fw-bold">{{ '%.1f'|format(f.risk_score) }}</span></div>
         <a class="t text-decoration-none" href="{{ url_for('findings.detail', finding_id=f.id) }}">{{ f.title }}</a>
         <div class="meta"><span>{{ f.hostname }}</span>{{ ui.kev(f.is_kev) }}</div>
-        <div class="meta"><span>{{ f.assigned_to or 'Unassigned' }}</span>{% if status != 'Closed' %}{{ ui.due(f.due_date, f.status) }}{% endif %}</div>
+        <div class="meta"><span>{{ f.assigned_to or 'Unassigned' }}</span>{% if status != 'Closed' %}{{ ui.due(f.due_date, f.status, f.exception_until) }}{% endif %}</div>
       </div>
       {% else %}<div class="small text-3 text-center py-4">Nothing here</div>{% endfor %}
     </div>

@@ -3,6 +3,7 @@
 {% block title %}Assets{% endblock %}
 {% block content %}
 {% call ui.page_head('Assets', 'Inventory with the business context the risk model uses: who owns the device, their role and privilege, what it does and how exposed it is.') %}
+  {{ ui.saved_menu('assets') }}
   {{ ui.export_menu('assets.export') }}
   {% if can('analyst') %}<a class="btn btn-primary btn-sm" href="{{ url_for('assets.create') }}"><i class="bi bi-plus-lg me-1"></i>Add asset</a>{% endif %}
 {% endcall %}

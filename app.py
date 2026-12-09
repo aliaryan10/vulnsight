@@ -20,6 +20,7 @@ from config import Config
 from core import database, search, security, timeutil
 from core import reference as ref
 from core.analytics import overlap_text
+from routes.saved import for_page as saved_filters
 from core.risk_engine import CRITICALITY_LABELS, PRIORITY_LABELS, Model, save_model
 
 DEFAULT_USERS = [
@@ -60,10 +61,11 @@ def register_blueprints(app: Flask) -> None:
     from routes.profile import bp as profile_bp
     from routes.remediation import bp as remediation_bp
     from routes.reports import bp as reports_bp
+    from routes.saved import bp as saved_bp
     from routes.vulnerabilities import bp as vulns_bp
 
     for bp in (auth_bp, dashboard_bp, assets_bp, findings_bp, vulns_bp, remediation_bp,
-               imports_bp, intel_bp, reports_bp, admin_bp, profile_bp):
+               imports_bp, intel_bp, reports_bp, admin_bp, profile_bp, saved_bp):
         app.register_blueprint(bp)
 
 
@@ -83,6 +85,7 @@ def register_template_helpers(app: Flask) -> None:
             "overlap_text": overlap_text,
             "cache_time": database.cache_time,
             "search_help": search.help_rows,
+            "saved_filters": saved_filters,
             "nav_counts": nav_counts() if g.get("user") else {},
         }
 
@@ -94,7 +97,26 @@ def register_template_helpers(app: Flask) -> None:
                 "verify": db.execute("SELECT COUNT(*) FROM findings WHERE status IN ('Fixed', 'Retest')").fetchone()[0],
                 "pending_users": db.execute("SELECT COUNT(*) FROM users WHERE status = 'pending'").fetchone()[0],
             }
-        return database.cached("nav", compute)
+        counts = dict(database.cached("nav", compute))
+        db = database.get_db()      # tiny tables: always current, no cache
+        counts["exceptions"] = db.execute("SELECT COUNT(*) FROM risk_exceptions WHERE status = 'Pending'").fetchone()[0]
+        return counts
+
+    @app.before_request
+    def _expire_exceptions():
+        """End expired risk acceptances (at most once every ten minutes per process)."""
+        import time
+        if app.config.get("TESTING") or time.monotonic() - _expiry_check["at"] < 600:
+            return
+        _expiry_check["at"] = time.monotonic()
+        from core.exceptions import expire_due
+        try:
+            from datetime import date
+            expire_due(database.get_db(), date.fromisoformat(timeutil.local_today()))
+        except Exception:      # never block a page because of housekeeping
+            app.logger.exception("risk acceptance expiry check failed")
+
+    _expiry_check = {"at": -1e9}
 
     @app.template_filter("date")
     def format_date(value, fmt="%d %b %Y"):

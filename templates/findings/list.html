@@ -4,6 +4,7 @@
 {% block content %}
 {% set qs = request.query_string.decode() %}
 {% call ui.page_head('Findings', 'Every vulnerability found on every asset, ranked by contextual risk. Search a finding number (e.g. 93) to open it directly.') %}
+  {{ ui.saved_menu('findings') }}
   {{ ui.export_menu('findings.export') }}
 {% endcall %}
 
@@ -14,7 +15,7 @@
     <a class="chip {{ 'on' if st == key }}" href="?{{ args|urlencode }}">{{ label }}</a>
   {% endfor %}
   <span class="mx-1"></span>
-  {% for key, label, icon in [('kev', 'Known exploited', 'fire'), ('overdue', 'Overdue', 'alarm'), ('gaps', 'Evidence gaps', 'question-circle'), ('rules', 'Guard-rail applied', 'sign-turn-right'), ('review', 'Needs review', 'question-diamond')] %}
+  {% for key, label, icon in [('kev', 'Known exploited', 'fire'), ('overdue', 'Overdue', 'alarm'), ('gaps', 'Evidence gaps', 'question-circle'), ('rules', 'Guard-rail applied', 'sign-turn-right'), ('review', 'Needs review', 'question-diamond'), ('exception', 'Risk accepted', 'shield-exclamation')] %}
     {% set args = dict(filters) %}{% set _ = args.update({key: '' if filters.get(key) == '1' else '1', 'page': 1}) %}
     <a class="chip {{ 'on' if filters.get(key) == '1' }}" href="?{{ args|urlencode }}"><i class="bi bi-{{ icon }}"></i>{{ label }}</a>
   {% endfor %}
@@ -22,7 +23,7 @@
 
 <div class="card-x">
   <form class="filter-bar" method="get">
-    {% for k in ['status', 'kev', 'overdue', 'gaps', 'rules', 'review', 'asset', 'vuln', 'assignee', 'sort', 'dir'] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}
+    {% for k in ['status', 'kev', 'overdue', 'gaps', 'rules', 'review', 'exception', 'asset', 'vuln', 'assignee', 'sort', 'dir'] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}
     <input type="hidden" name="page" value="1">
     {{ ui.search_input('findings', filters.get('q', ''), 'Finding #, CVE / VSA- / SCN- ref, AST- tag, IP, CWE, host, product…') }}
     {{ ui.select('priority', ['P1', 'P2', 'P3', 'P4'], filters.get('priority'), 'Any priority', PRIORITY_LABELS) }}
@@ -83,7 +84,7 @@
             <td>{{ ui.risk(f.risk_score, f.priority) }}</td>
             <td>{{ ui.priority(f.priority) }}</td>
             <td>{{ ui.status(f.status) }}{% if f.assigned_to %}<div class="small text-3 mt-1">{{ f.assigned_to }}</div>{% endif %}</td>
-            <td class="small">{{ ui.due(f.due_date, f.status) }}</td>
+            <td class="small">{{ ui.due(f.due_date, f.status, f.exception_until) }}</td>
           </tr>
         {% else %}
           <tr><td colspan="9">{{ ui.empty('No findings match these filters.', 'search') }}</td></tr>

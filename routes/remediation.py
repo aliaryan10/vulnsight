@@ -6,6 +6,7 @@ from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template
 from core import analytics
 from core import reference as ref
 from core.database import cached, get_db
+from core.exceptions import ExceptionError, decide as exc_decide, expire_due, request as exc_request, revoke as exc_revoke
 from core.security import audit, login_required, role_required
 from core.workflow import (ALLOWED_TRANSITIONS, STATUSES, WorkflowError, change_status, resolve_review,
                            verify_finding)
@@ -40,7 +41,7 @@ def board_filters(args):
     if args.get("kev") == "1":
         where.append("f.is_kev = 1")
     if args.get("overdue") == "1":
-        where.append("f.due_date < date('now')")
+        where.append("f.due_date < date('now') AND f.exception_id IS NULL")
     return where, params
 
 
@@ -64,7 +65,7 @@ def board():
         columns[status] = {
             "count": counts.get(status, 0),
             "items": conn.execute(
-                f"""SELECT f.id, f.priority, f.risk_score, f.due_date, f.assigned_to, f.status, f.is_kev,
+                f"""SELECT f.id, f.priority, f.risk_score, f.due_date, f.assigned_to, f.status, f.is_kev, f.exception_until,
                            v.title, v.vuln_ref, a.hostname, a.owner_role
                       FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id JOIN assets a ON a.id = f.asset_id
                      WHERE f.status = ?{extra} ORDER BY {order} LIMIT ?""",
@@ -74,11 +75,11 @@ def board():
         f"""SELECT f.id, f.priority, f.due_date, f.assigned_to, v.title, a.hostname,
                   CAST(julianday('now') - julianday(f.due_date) AS INTEGER) AS days_late
              FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id JOIN assets a ON a.id = f.asset_id
-            WHERE f.status IN ('Open', 'In Progress', 'Fixed', 'Retest') AND f.priority IN ('P1', 'P2') AND f.due_date < date('now')
+            WHERE f.status IN ('Open', 'In Progress', 'Fixed', 'Retest') AND f.priority IN ('P1', 'P2') AND f.due_date < date('now') AND f.exception_id IS NULL
             ORDER BY {overdue_sort.sql} LIMIT 10""").fetchall()
     workload = cached(f"board-workload:{today}", lambda c: [dict(r) for r in c.execute(
         """SELECT COALESCE(assigned_to, 'Unassigned') AS team, COUNT(*) AS open,
-                  SUM(priority = 'P1') AS p1, SUM(due_date < date('now')) AS overdue
+                  SUM(priority = 'P1') AS p1, SUM(due_date < date('now') AND exception_id IS NULL) AS overdue
              FROM findings WHERE status IN ('Open', 'In Progress', 'Fixed', 'Retest') GROUP BY team""")], conn)
     workload.sort(key=lambda r: r["team"], reverse=workload_sort.dir == "desc")       # tie-break
     workload.sort(key=lambda r: r[workload_sort.key], reverse=workload_sort.dir == "desc")
@@ -181,3 +182,70 @@ def review(finding_id):
     nxt = request.form.get("next", "")
     return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//")
                     else url_for("remediation.reassessment", tab="review"))
+
+
+# ---- risk acceptance (exceptions) ------------------------------------------------------------
+EXC_SORTS = {"requested": ("e.requested_at", "desc"), "expires": ("e.expires_on", "asc"),
+             "finding": ("e.finding_id", "asc"), "risk": ("f.risk_score", "desc"), "by": ("e.requested_by", "asc"),
+             "status": ("e.status", "asc")}
+EXC_TABS = {"pending": "e.status = 'Pending'", "approved": "e.status = 'Approved'",
+            "closed": "e.status IN ('Rejected', 'Expired', 'Revoked')"}
+
+
+@bp.route("/exceptions")
+@login_required
+def exceptions():
+    """Risk acceptance requests: pending decisions, accepted risk in force, and history."""
+    conn = get_db()
+    expire_due(conn)
+    tab = request.args.get("tab", "pending") if request.args.get("tab") in EXC_TABS else "pending"
+    sort = Sort(EXC_SORTS, "expires" if tab == "approved" else "requested", tiebreak="e.id")
+    rows, pager = paginate(
+        conn, f"""SELECT e.*, f.status AS finding_status, f.priority, f.risk_score, v.title, v.vuln_ref,
+                         a.hostname, a.asset_tag
+                    FROM risk_exceptions e JOIN findings f ON f.id = e.finding_id
+                    JOIN vulnerabilities v ON v.id = f.vuln_id JOIN assets a ON a.id = f.asset_id
+                   WHERE {EXC_TABS[tab]} ORDER BY {sort.sql}""",
+        f"SELECT COUNT(*) FROM risk_exceptions e WHERE {EXC_TABS[tab]}", [], 20)
+    counts = {k: conn.execute(f"SELECT COUNT(*) FROM risk_exceptions e WHERE {w}").fetchone()[0]
+              for k, w in EXC_TABS.items()}
+    soon = conn.execute("SELECT COUNT(*) FROM risk_exceptions WHERE status = 'Approved' AND expires_on <= date('now', '+30 day')").fetchone()[0]
+    return render_template("remediation/exceptions.html", rows=rows, pager=pager, tab=tab, counts=counts, soon=soon,
+                           sort=sort, filters=request.args)
+
+
+@bp.route("/findings/<int:finding_id>/exception", methods=["POST"])
+@role_required("analyst")
+def request_exception(finding_id):
+    try:
+        exc_id = exc_request(get_db(), finding_id, request.form.get("reason", ""), request.form.get("expires_on", ""),
+                             g.user["username"], request.form.get("compensating", ""), request.form.get("approver", ""))
+    except ExceptionError as exc:
+        flash(str(exc), "danger")
+    else:
+        audit("EXCEPTION_REQUEST", f"finding {finding_id}: exception {exc_id} until {request.form.get('expires_on')}")
+        flash("Risk acceptance requested. An administrator must approve it before the SLA is paused.", "success")
+    return redirect(url_for("findings.detail", finding_id=finding_id) + "#exception")
+
+
+@bp.route("/exceptions/<int:exception_id>/<action>", methods=["POST"])
+@role_required("admin")
+def decide_exception(exception_id, action):
+    conn = get_db()
+    note = request.form.get("note", "")
+    try:
+        if action in ("approve", "reject"):
+            result = exc_decide(conn, exception_id, action == "approve", g.user["username"], note)
+            flash(f"Risk acceptance {result.lower()}.", "success" if result == "Approved" else "info")
+        elif action == "revoke":
+            exc_revoke(conn, exception_id, g.user["username"], note)
+            result = "Revoked"
+            flash("Risk acceptance revoked: the finding is back under its SLA.", "info")
+        else:
+            abort(400)
+    except ExceptionError as exc:
+        flash(str(exc), "danger")
+    else:
+        audit("EXCEPTION_" + result.upper(), f"exception {exception_id}" + (f": {note[:200]}" if note else ""))
+    nxt = request.form.get("next", "")
+    return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("remediation.exceptions"))

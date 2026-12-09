@@ -50,6 +50,7 @@
       {{ nav('vulns.', url_for('vulns.index'), 'journal-code', 'Vulnerabilities') }}
       {{ nav('assets.', url_for('assets.index'), 'hdd-network', 'Assets') }}
       {{ nav('remediation.board', url_for('remediation.board'), 'kanban', 'Remediation', exact=true) }}
+      {{ nav('remediation.exceptions', url_for('remediation.exceptions'), 'shield-exclamation', 'Risk acceptance', exact=true, count=nav_counts.exceptions, warn=true) }}
       {{ nav('remediation.reassessment', url_for('remediation.reassessment'), 'patch-check', 'Reassessment', exact=true, count=nav_counts.verify, warn=true) }}
       {{ nav('reports.compare', url_for('reports.compare'), 'arrow-left-right', 'Scan comparison', exact=true) }}
     </nav>

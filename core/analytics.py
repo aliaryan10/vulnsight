@@ -53,7 +53,7 @@ def _kpis(conn) -> dict:
                SUM({ACTIVE} AND priority = 'P1') p1,
                SUM({ACTIVE} AND priority = 'P2') p2,
                SUM({ACTIVE} AND is_kev = 1) kev,
-               SUM({ACTIVE} AND due_date < ?) overdue,
+               SUM({ACTIVE} AND due_date < ? AND exception_id IS NULL) overdue,
                SUM({ACTIVE} AND gaps > 0) gaps,
                SUM(status IN ('Fixed', 'Retest')) verify,
                SUM(risk_score) total_risk,

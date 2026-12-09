@@ -1,11 +1,13 @@
 """routes/findings.py - FR4 Vulnerability management (list, search, filter, detail, update)."""
 import re
+from datetime import date, timedelta
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
 from core import reference as ref, search
 from core.cvss import explain as explain_vector
-from core.database import get_db
+from core.database import get_db, now_iso
+from core.exceptions import MAX_DAYS
 from core.risk_engine import COMPONENTS, RULE_TEXT, asset_factors, load_model, vuln_factors
 from core.security import audit, login_required, role_required
 from core.workflow import STATUSES, WorkflowError, allowed_next, assign, change_status, touch
@@ -101,18 +103,20 @@ def build_filters(args):
     if args.get("kev") == "1":
         where.append("f.is_kev = 1")
     if args.get("overdue") == "1":
-        where.append("f.status != 'Closed' AND f.due_date < date('now')")
+        where.append("f.status != 'Closed' AND f.due_date < date('now') AND f.exception_id IS NULL")
     if args.get("gaps") == "1":
         where.append("f.gaps > 0")
     if args.get("rules") == "1":
         where.append("f.rules IS NOT NULL")
+    if args.get("exception") == "1":
+        where.append("f.exception_id IS NOT NULL")
     if args.get("review") == "1":
         where.append("f.review_flag IS NOT NULL")
     return ("WHERE " + " AND ".join(where)) if where else "", params
 
 
 SELECT = """SELECT f.id, f.status, f.priority, f.risk_score, f.cvss_score, f.is_kev, f.due_date, f.first_seen,
-                   f.assigned_to, f.port, f.gaps, f.rules, f.review_flag,
+                   f.assigned_to, f.port, f.gaps, f.rules, f.review_flag, f.exception_until,
                    a.id AS asset_id, a.hostname, a.asset_tag, a.ip_address, a.exposure, a.owner_role, a.device_class,
                    v.id AS vuln_id, v.vuln_ref, v.title, v.source, v.cve_id
               FROM findings f JOIN assets a ON a.id = f.asset_id JOIN vulnerabilities v ON v.id = f.vuln_id"""
@@ -194,11 +198,19 @@ def detail(finding_id):
         ("access", f"max({a['privilege_level']} privilege, {a['owner_role']})", af.access),
         ("controls", controls_text(a, f["port"]), None),
     ]
+    exception = conn.execute("SELECT * FROM risk_exceptions WHERE finding_id = ? ORDER BY id DESC LIMIT 1",
+                             (finding_id,)).fetchone()
+    admins = [r[0] for r in conn.execute("SELECT username FROM users WHERE role = 'admin' AND status = 'active' "
+                                         "AND username != ? ORDER BY username", (g.user["username"],))]
+    comments = conn.execute("SELECT * FROM finding_comments WHERE finding_id = ? ORDER BY id", (finding_id,)).fetchall()
     return render_template("findings/detail.html", f=f, a=a, v=v, history=history, reassess=reassess, scan=scan, review_scan=review_scan,
                            service=service,
                            same_vuln=same_vuln, explanation=explanation, budget=budget, components=COMPONENTS,
                            rule_text=RULE_TEXT, gaps=af.gaps + vf.gaps, model=model, vector=explain_vector(v["cvss_vector"]),
-                           next_statuses=allowed_next(f["status"]), teams=ref.REMEDIATION_TEAMS)
+                           next_statuses=allowed_next(f["status"]), teams=ref.REMEDIATION_TEAMS,
+                           exception=exception, admins=admins, comments=comments, max_comment=MAX_COMMENT,
+                           exception_min=(date.today() + timedelta(days=1)).isoformat(),
+                           exception_max=(date.today() + timedelta(days=MAX_DAYS)).isoformat())
 
 
 def controls_text(a, port) -> str:
@@ -210,6 +222,45 @@ def controls_text(a, port) -> str:
     if a["ctl_segmentation"] == "Verified" and a["exposure"] not in ref.EXPOSED:
         parts.append("Segmentation verified (-3)")
     return ", ".join(parts) or "No verified control applies"
+
+
+MAX_COMMENT = 2000
+
+
+@bp.route("/<int:finding_id>/comments", methods=["POST"])
+@role_required("analyst")
+def add_comment(finding_id):
+    conn = get_db()
+    if conn.execute("SELECT 1 FROM findings WHERE id = ?", (finding_id,)).fetchone() is None:
+        abort(404)
+    body = request.form.get("body", "").strip()
+    if not body:
+        flash("Write a comment first.", "warning")
+    elif len(body) > MAX_COMMENT:
+        flash(f"Comments are limited to {MAX_COMMENT:,} characters.", "danger")
+    else:
+        cur = conn.execute("INSERT INTO finding_comments (finding_id, username, body, created_at) VALUES (?, ?, ?, ?)",
+                           (finding_id, g.user["username"], body, now_iso()))
+        conn.commit()
+        audit("COMMENT_ADD", f"finding {finding_id}: comment {cur.lastrowid}")
+        flash("Comment added.", "success")
+    return redirect(url_for("findings.detail", finding_id=finding_id) + "#comments")
+
+
+@bp.route("/<int:finding_id>/comments/<int:comment_id>/delete", methods=["POST"])
+@role_required("analyst")
+def delete_comment(finding_id, comment_id):
+    conn = get_db()
+    c = conn.execute("SELECT * FROM finding_comments WHERE id = ? AND finding_id = ?", (comment_id, finding_id)).fetchone()
+    if c is None:
+        abort(404)
+    if c["username"] != g.user["username"] and g.user["role"] != "admin":
+        abort(403)
+    conn.execute("DELETE FROM finding_comments WHERE id = ?", (comment_id,))
+    conn.commit()
+    audit("COMMENT_DELETE", f"finding {finding_id}: comment {comment_id} by {c['username']}")
+    flash("Comment deleted.", "info")
+    return redirect(url_for("findings.detail", finding_id=finding_id) + "#comments")
 
 
 @bp.route("/<int:finding_id>/status", methods=["POST"])

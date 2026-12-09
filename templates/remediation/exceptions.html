@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Risk exceptions{% endblock %}
+{% block content %}
+{{ ui.page_head('Risk acceptance', 'Findings that cannot be fixed in time can be accepted for a limited period: an analyst requests it with a reason, an administrator other than the requester approves it, and the finding reopens automatically on the expiry date.') }}
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3">{{ ui.kpi('Waiting for approval', counts.pending|num, 'hourglass-split', 'Requests to decide', 'warning', url_for('remediation.exceptions', tab='pending')) }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Accepted risk in force', counts.approved|num, 'shield-exclamation', 'SLA paused until expiry', 'serious', url_for('remediation.exceptions', tab='approved')) }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Expiring within 30 days', soon|num, 'calendar-event', 'Will reopen automatically', 'accent', url_for('remediation.exceptions', tab='approved', sort='expires', dir='asc')) }}</div>
+  <div class="col-6 col-xl-3">{{ ui.kpi('Closed requests', counts.closed|num, 'archive', 'Rejected, revoked or expired', '', url_for('remediation.exceptions', tab='closed')) }}</div>
+</div>
+
+<ul class="nav nav-tabs mb-0">
+  {% for key, label in [('pending', 'Waiting for approval'), ('approved', 'In force'), ('closed', 'History')] %}
+  <li class="nav-item"><a class="nav-link {{ 'active' if tab == key }}" href="?tab={{ key }}">{{ label }} <span class="badge-x tag ms-1">{{ counts[key] }}</span></a></li>
+  {% endfor %}
+</ul>
+<div class="card-x" style="border-top-left-radius:0">
+  <div class="table-wrap"><table class="table-x">
+    <thead><tr>
+      <th>{{ ui.sort_link('Finding', 'finding', filters, sort) }}</th>
+      <th>{{ ui.sort_link('Risk', 'risk', filters, sort) }}</th>
+      <th>Reason</th>
+      <th>{{ ui.sort_link('Requested', 'requested', filters, sort) }}</th>
+      <th>{{ ui.sort_link('Expires', 'expires', filters, sort) }}</th>
+      {% if tab == 'closed' %}<th>{{ ui.sort_link('Outcome', 'status', filters, sort) }}</th>{% endif %}
+      {% if can('admin') and tab != 'closed' %}<th class="text-end">Decision</th>{% endif %}
+    </tr></thead>
+    <tbody>
+    {% for e in rows %}
+      <tr>
+        <td class="title-cell" style="max-width:300px"><a class="t" href="{{ url_for('findings.detail', finding_id=e.finding_id) }}#exception">{{ e.title }}</a><span class="s mono">{{ e.finding_id|fref }} · {{ e.vuln_ref }} · {{ e.hostname }}</span></td>
+        <td>{{ ui.risk(e.risk_score, e.priority) }}</td>
+        <td class="small" style="min-width:280px;max-width:420px">{{ e.reason }}{% if e.compensating %}<div class="text-3"><i class="bi bi-shield-check me-1"></i>{{ e.compensating }}</div>{% endif %}</td>
+        <td class="small">{{ e.requested_by }}<div class="text-3">{{ e.requested_at|datetime }}</div>{% if e.approver and tab == 'pending' %}<div class="text-3">for {{ e.approver }}</div>{% endif %}</td>
+        <td class="small">{{ e.expires_on|date }}</td>
+        {% if tab == 'closed' %}<td class="small"><span class="badge-x {{ 'st-closed' if e.status == 'Expired' else 'tag' }}">{{ e.status }}</span>{% if e.decided_by %}<div class="text-3">{{ e.decided_by }}{% if e.decision_note %}: {{ e.decision_note }}{% endif %}</div>{% endif %}</td>{% endif %}
+        {% if can('admin') and tab != 'closed' %}<td class="text-end">
+          {% if e.requested_by == g.user.username %}<span class="small text-3">your request</span>
+          {% elif tab == 'pending' %}
+          <form method="post" action="{{ url_for('remediation.decide_exception', exception_id=e.id, action='approve') }}" class="d-inline-flex gap-1">{{ ui.csrf() }}
+            <input class="form-control form-control-sm" name="note" placeholder="Note" style="width:120px" aria-label="Decision note">
+            <button class="btn btn-success btn-sm">Approve</button>
+            <button class="btn btn-outline-danger btn-sm" formaction="{{ url_for('remediation.decide_exception', exception_id=e.id, action='reject') }}">Reject</button></form>
+          {% else %}
+          <form method="post" action="{{ url_for('remediation.decide_exception', exception_id=e.id, action='revoke') }}" class="d-inline" data-confirm="Revoke this risk acceptance? The finding returns to its SLA.">{{ ui.csrf() }}<button class="btn btn-ghost btn-sm">Revoke</button></form>
+          {% endif %}</td>{% endif %}
+      </tr>
+    {% else %}
+      <tr><td colspan="7">{{ ui.empty('Nothing here.' if tab != 'pending' else 'No requests waiting for approval.', 'shield-check') }}</td></tr>
+    {% endfor %}
+    </tbody></table></div>
+  {{ ui.pager(pager, filters) }}
+</div>
+{% endblock %}

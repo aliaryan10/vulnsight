@@ -3,6 +3,7 @@
 {% block title %}Vulnerabilities{% endblock %}
 {% block content %}
 {% call ui.page_head('Vulnerability catalogue', '{:,}'.format(counts.total) ~ ' vulnerabilities: ' ~ '{:,}'.format(counts.nvd or 0) ~ ' CVEs enriched from NVD, EPSS and CISA KEV, and ' ~ '{:,}'.format(counts.syn or 0) ~ ' non-CVE vulnerabilities (vendor advisories and configuration checks).') %}
+  {{ ui.saved_menu('vulnerabilities') }}
   {{ ui.export_menu('vulns.export') }}
   {% if can('analyst') %}<a class="btn btn-primary btn-sm" href="{{ url_for('vulns.create') }}"><i class="bi bi-plus-lg me-1"></i>Add vulnerability</a>{% endif %}
 {% endcall %}

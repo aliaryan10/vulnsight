@@ -444,3 +444,11 @@ body.sb-collapsed .side-link .count.warn { background: #fbbf24; }
 .otp-input { width: 140px; font-size: 18px; letter-spacing: .15em; text-align: center; }
 .form-control-lg.otp-input { width: 100%; }
 .recovery-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 24px; font-size: 16px; background: var(--surface-2); border-radius: 8px; padding: 16px 20px; }
+.exception-badge { background: var(--surface-3); color: var(--text-2); border: 1px solid var(--border); font-weight: 500; }
+
+/* Saved filters menu and comments */
+.saved-menu { min-width: 280px; max-width: 340px; }
+.saved-item { display: flex; align-items: center; }
+.saved-item .dropdown-item { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-item form { margin-right: 6px; }
+.comment + .comment { border-top: 1px solid var(--border); padding-top: 12px; }

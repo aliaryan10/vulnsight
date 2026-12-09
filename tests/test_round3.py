@@ -17,6 +17,7 @@ Groups
   SortTests           every sortable header toggles asc / desc, shows an arrow, keeps the sort in the URL and pages
 """
 import csv
+from datetime import date, timedelta
 import io
 import json
 import os
@@ -844,3 +845,189 @@ class PolishTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RiskAcceptanceTests(unittest.TestCase):
+    """Request -> approve by another admin -> SLA paused -> automatic expiry reopens the finding."""
+
+    def setUp(self):
+        self.app, self.tmp = make_app()
+        seed_small(self.app, hosts=2, per_host=3)
+        self.db = database.connect(self.app.config["DATABASE"])
+        self.fid = self.db.execute("SELECT id FROM findings ORDER BY id LIMIT 1").fetchone()[0]
+        self.analyst = login(self.app, "analyst", "Analyst@123")
+        self.admin = login(self.app)
+
+    def tearDown(self):
+        self.db.close()
+        self.tmp.cleanup()
+
+    def ask(self, client, **form):
+        url = f"/findings/{self.fid}"
+        data = {"csrf_token": csrf(client, url), "reason": "No vendor patch yet; host retired next quarter.",
+                "expires_on": (date.today() + timedelta(days=30)).isoformat(), "compensating": "Port blocked"}
+        data.update(form)
+        return client.post(f"/remediation/findings/{self.fid}/exception", data=data)
+
+    def exc(self):
+        return self.db.execute("SELECT * FROM risk_exceptions ORDER BY id DESC LIMIT 1").fetchone()
+
+    def decide(self, client, action, exc_id=None):
+        return client.post(f"/remediation/exceptions/{exc_id or self.exc()['id']}/{action}",
+                           data={"csrf_token": csrf(client, "/remediation/exceptions"), "note": "ok"})
+
+    def test_request_validation(self):
+        self.ask(self.analyst, reason="too short")
+        self.assertIsNone(self.exc())
+        self.ask(self.analyst, expires_on=(date.today() + timedelta(days=400)).isoformat())
+        self.assertIsNone(self.exc())
+        self.ask(self.analyst, approver="analyst")
+        self.assertIsNone(self.exc())
+        viewer = login(self.app, "viewer", "Viewer@123")
+        self.assertEqual(self.ask(viewer).status_code, 403)
+        self.ask(self.analyst)
+        self.assertEqual(self.exc()["status"], "Pending")
+        self.ask(self.analyst)          # a second open request is refused
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM risk_exceptions").fetchone()[0], 1)
+
+    def test_approve_pauses_sla_and_shows_everywhere(self):
+        self.db.execute("UPDATE findings SET due_date = '2020-01-01' WHERE id = ?", (self.fid,))
+        self.db.commit()
+        overdue = lambda: self.analyst.get("/findings/?overdue=1").text.count(f'href="/findings/{self.fid}"')  # noqa: E731
+        self.assertTrue(overdue())
+        self.ask(self.analyst)
+        self.assertIn("Waiting for approval", self.admin.get("/remediation/exceptions").text)
+        self.assertEqual(self.decide(self.analyst, "approve").status_code, 403)      # analysts cannot decide
+        self.decide(self.admin, "approve")
+        f = self.db.execute("SELECT * FROM findings WHERE id = ?", (self.fid,)).fetchone()
+        self.assertEqual((self.exc()["status"], f["exception_id"]), ("Approved", self.exc()["id"]))
+        self.assertFalse(overdue())                                               # SLA paused
+        self.assertIn(f'href="/findings/{self.fid}"', self.analyst.get("/findings/?exception=1").text)
+        detail = self.analyst.get(f"/findings/{self.fid}").text
+        self.assertIn("Accepted until", detail)
+        self.assertIn("Risk acceptance approved", detail)                         # history entry
+        self.assertTrue(self.db.execute("SELECT 1 FROM audit_log WHERE action = 'EXCEPTION_APPROVED'").fetchone())
+        self.decide(self.admin, "revoke")
+        self.assertIsNone(self.db.execute("SELECT exception_id FROM findings WHERE id = ?", (self.fid,)).fetchone()[0])
+        self.assertTrue(overdue())
+
+    def test_segregation_of_duties(self):
+        self.ask(self.admin)                       # an administrator's own request ...
+        self.decide(self.admin, "approve")         # ... cannot be approved by the same person
+        self.assertEqual(self.exc()["status"], "Pending")
+        self.assertIn("your request", self.admin.get("/remediation/exceptions").text)
+        from core.security import create_user      # a second administrator can approve it
+        create_user(self.db, "admin2", "Second Admin", "Admin2@123!", "admin")
+        self.decide(login(self.app, "admin2", "Admin2@123!"), "approve")
+        self.assertEqual(self.exc()["status"], "Approved")
+
+    def test_named_approver_only(self):
+        from core.security import create_user
+        create_user(self.db, "admin2", "Second Admin", "Admin2@123!", "admin")
+        self.ask(self.analyst, approver="admin2")
+        self.decide(self.admin, "approve")
+        self.assertEqual(self.exc()["status"], "Pending")
+        self.decide(login(self.app, "admin2", "Admin2@123!"), "reject")
+        self.assertEqual(self.exc()["status"], "Rejected")
+
+    def test_expiry_reopens_finding(self):
+        from core.exceptions import expire_due
+        self.db.execute("UPDATE findings SET status = 'In Progress' WHERE id = ?", (self.fid,))
+        self.db.commit()
+        self.ask(self.analyst)
+        self.decide(self.admin, "approve")
+        later = date.today() + timedelta(days=31)
+        self.assertEqual(expire_due(self.db, later), 1)
+        f = self.db.execute("SELECT * FROM findings WHERE id = ?", (self.fid,)).fetchone()
+        self.assertEqual((f["status"], f["due_date"], f["exception_id"]), ("Open", later.isoformat(), None))
+        self.assertEqual(self.exc()["status"], "Expired")
+        self.assertEqual(expire_due(self.db, later), 0)
+        self.assertIn("Expired", self.admin.get("/remediation/exceptions?tab=closed").text)
+
+    def test_nav_count_and_sorting(self):
+        self.ask(self.analyst)
+        html = self.admin.get("/").text
+        self.assertRegex(html, r'Risk acceptance</span>\s*<em class="count warn"[^>]*>1<')
+        for key in ("finding", "risk", "requested", "expires"):
+            self.assertEqual(self.admin.get(f"/remediation/exceptions?sort={key}&dir=asc").status_code, 200)
+
+
+class CommentTests(unittest.TestCase):
+    def setUp(self):
+        self.app, self.tmp = make_app()
+        seed_small(self.app, hosts=1, per_host=2)
+        self.db = database.connect(self.app.config["DATABASE"])
+        self.fid = self.db.execute("SELECT id FROM findings LIMIT 1").fetchone()[0]
+        self.url = f"/findings/{self.fid}"
+
+    def tearDown(self):
+        self.db.close()
+        self.tmp.cleanup()
+
+    def post(self, client, body):
+        return client.post(f"{self.url}/comments", data={"csrf_token": csrf(client, self.url), "body": body})
+
+    def test_add_show_and_delete(self):
+        analyst = login(self.app, "analyst", "Analyst@123")
+        self.post(analyst, "Change ticket CHG-1042 raised <b>today</b>")
+        html = analyst.get(self.url).text
+        self.assertIn("Change ticket CHG-1042 raised &lt;b&gt;today&lt;/b&gt;", html)      # escaped
+        self.post(analyst, "x" * 2001)
+        self.post(analyst, "   ")
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM finding_comments").fetchone()[0], 1)
+        cid = self.db.execute("SELECT id FROM finding_comments").fetchone()[0]
+        viewer = login(self.app, "viewer", "Viewer@123")
+        self.assertEqual(self.post(viewer, "hello").status_code, 403)
+        self.assertNotIn('name="body"', viewer.get(self.url).text)
+        from core.security import create_user
+        create_user(self.db, "analyst2", "Other Analyst", "Analyst2@123!", "analyst")
+        other = login(self.app, "analyst2", "Analyst2@123!")
+        r = other.post(f"{self.url}/comments/{cid}/delete", data={"csrf_token": csrf(other, self.url)})
+        self.assertEqual(r.status_code, 403)                  # not their comment
+        admin = login(self.app)
+        admin.post(f"{self.url}/comments/{cid}/delete", data={"csrf_token": csrf(admin, self.url)})
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM finding_comments").fetchone()[0], 0)
+        self.assertTrue(self.db.execute("SELECT 1 FROM audit_log WHERE action = 'COMMENT_DELETE'").fetchone())
+
+
+class SavedFilterTests(unittest.TestCase):
+    def setUp(self):
+        self.app, self.tmp = make_app()
+        self.c = login(self.app, "viewer", "Viewer@123")       # every role may save filters
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def save(self, name, query, page="findings"):
+        return self.c.post(f"/saved-filters/{page}", data={"csrf_token": csrf(self.c), "name": name, "query": query})
+
+    def test_save_list_use_and_delete(self):
+        r = self.save("Overdue P1", "priority=P1&overdue=1&page=4")
+        self.assertEqual(r.headers["Location"], "/findings/?priority=P1&overdue=1")
+        html = self.c.get("/findings/").text
+        self.assertIn("Overdue P1", html)
+        self.assertIn('href="?priority=P1&amp;overdue=1"', html)
+        self.assertNotIn("Overdue P1", self.c.get("/assets/").text)          # per page
+        self.save("Overdue P1", "priority=P1")                               # same name updates
+        conn = database.connect(self.app.config["DATABASE"])
+        rows = conn.execute("SELECT id, query FROM saved_filters").fetchall()
+        self.assertEqual([r["query"] for r in rows], ["priority=P1"])
+        self.save("", "priority=P2")
+        self.save("Nothing", "page=2")
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM saved_filters").fetchone()[0], 1)
+        self.assertEqual(self.save("x", "a=1", page="users").status_code, 404)
+        other = login(self.app, "analyst", "Analyst@123")
+        self.assertNotIn("Overdue P1", other.get("/findings/").text)
+        r = other.post(f"/saved-filters/{rows[0]['id']}/delete", data={"csrf_token": csrf(other)})
+        self.assertEqual(r.status_code, 404)                                  # not theirs
+        self.c.post(f"/saved-filters/{rows[0]['id']}/delete", data={"csrf_token": csrf(self.c)})
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM saved_filters").fetchone()[0], 0)
+        conn.close()
+
+    def test_limit(self):
+        from routes.saved import LIMIT
+        for i in range(LIMIT + 1):
+            self.save(f"f{i}", f"q={i}", page="vulnerabilities")
+        conn = database.connect(self.app.config["DATABASE"])
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM saved_filters").fetchone()[0], LIMIT)
+        conn.close()

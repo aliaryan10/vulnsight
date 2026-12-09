@@ -88,10 +88,15 @@
   </div>
 {%- endmacro %}
 
-{% macro due(date, status) -%}
+{% macro due(date, status, accepted_until=none) -%}
   {% if status == 'Closed' %}<span class="text-3">—</span>
+  {% elif accepted_until %}{{ exception_badge(accepted_until) }}
   {% elif date and date < today %}<span class="overdue" title="SLA breached"><i class="bi bi-alarm"></i> {{ date|date }}</span>
   {% else %}<span class="text-2">{{ date|date }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro exception_badge(until) -%}
+  {% if until %}<span class="badge-x exception-badge" data-tip="Risk accepted until {{ until|date }}: the SLA is paused and the finding reopens on that date"><i class="bi bi-shield-exclamation me-1"></i>Accepted to {{ until|date('%d %b') }}</span>{% endif %}
 {%- endmacro %}
 
 {# Sortable column header: click to sort, click again to reverse. `sort` is a routes.Sort. #}
@@ -198,6 +203,28 @@
       <li><a class="dropdown-item" href="{{ url_for(endpoint, fmt='csv') }}{{ '?' ~ qs if qs }}"><i class="bi bi-filetype-csv me-2"></i>CSV (current filters)</a></li>
       <li><a class="dropdown-item" href="{{ url_for(endpoint, fmt='json') }}{{ '?' ~ qs if qs }}"><i class="bi bi-filetype-json me-2"></i>JSON (current filters)</a></li>
     </ul>
+  </div>
+{%- endmacro %}
+
+{% macro saved_menu(page) -%}
+  {% set items = saved_filters(page) %}
+  {% set qs = request.query_string.decode() %}
+  <div class="dropdown">
+    <button class="btn btn-ghost btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside"><i class="bi bi-bookmark me-1"></i>Saved filters{% if items %} <span class="text-3">{{ items|length }}</span>{% endif %}</button>
+    <div class="dropdown-menu dropdown-menu-end saved-menu">
+      {% for s in items %}
+      <div class="saved-item"><a class="dropdown-item" href="?{{ s.query }}" title="{{ s.query }}"><i class="bi bi-funnel me-2"></i>{{ s.name }}</a>
+        <form method="post" action="{{ url_for('saved.delete', filter_id=s.id) }}" data-confirm="Delete the saved filter “{{ s.name }}”?">{{ csrf() }}<button class="btn btn-link btn-sm text-3" aria-label="Delete {{ s.name }}"><i class="bi bi-x-lg"></i></button></form></div>
+      {% else %}<div class="px-3 py-1 small text-3">No saved filters yet.</div>{% endfor %}
+      <div class="dropdown-divider"></div>
+      <form method="post" action="{{ url_for('saved.save', page=page) }}" class="px-3 pb-2">{{ csrf() }}
+        <input type="hidden" name="query" value="{{ qs }}">
+        <label class="form-label small mb-1" for="saved-name-{{ page }}">Save the current filters as</label>
+        <div class="d-flex gap-2"><input class="form-control form-control-sm" id="saved-name-{{ page }}" name="name" maxlength="60" required placeholder="Name" {{ 'disabled' if not qs }}>
+          <button class="btn btn-primary btn-sm" {{ 'disabled' if not qs }}>Save</button></div>
+        {% if not qs %}<div class="small text-3 mt-1">Apply a filter or search first.</div>{% endif %}
+      </form>
+    </div>
   </div>
 {%- endmacro %}
 
