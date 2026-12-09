@@ -18,7 +18,7 @@
   <form class="filter-bar" method="get">
     {% for k in ['sort', 'dir', 'kev', 'active'] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}
     <input type="hidden" name="page" value="1">
-    <input class="form-control grow" type="search" name="q" value="{{ filters.get('q', '') }}" placeholder="CVE- / SYN- / SCN- reference, CWE-79, title or product…">
+    {{ ui.search_input('vulnerabilities', filters.get('q', ''), 'CVE- / VSA- / SCN- reference, CWE-79, title or product…') }}
     {{ ui.select('source', ['NVD', 'Non-CVE', 'Scanner'], filters.get('source'), 'Any source', {'NVD': 'CVE (NVD)', 'Non-CVE': 'Non-CVE', 'Scanner': 'Scanner check'}) }}
     {{ ui.select('severity', REF.SEVERITIES, filters.get('severity'), 'Any severity') }}
     {{ ui.select('technology', techs, filters.get('technology'), 'Any technology') }}
@@ -27,6 +27,7 @@
     {{ ui.select('intel', ['Enriched', 'Pending', 'Not found', 'Not applicable'], filters.get('intel'), 'Any intel status') }}
     {{ ui.filter_buttons(url_for('vulns.index'), filters) }}
   </form>
+  {{ ui.search_note(sq) }}
   <div class="px-3 pt-2 d-flex gap-2">
     {% for key, label, icon in [('kev', 'Known exploited', 'fire'), ('active', 'With active findings', 'bug')] %}
       {% set args = dict(filters) %}{% set _ = args.update({key: '' if filters.get(key) == '1' else '1', 'page': 1}) %}

@@ -8,12 +8,12 @@ import ipaddress
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from core import reference as ref
+from core import reference as ref, search
 from core.database import bump_data_version, get_db, now_iso
 from core.importer import asset_values, next_asset_tag
 from core.risk_engine import asset_factors, rescore_asset
 from core.security import audit, login_required, role_required
-from routes import Sort, export_response, paginate
+from routes import Sort, export_response, page_query, paginate
 
 bp = Blueprint("assets", __name__, url_prefix="/assets")
 
@@ -28,8 +28,9 @@ FILTERS = {"type": "asset_type", "device_class": "device_class", "exposure": "ex
 
 
 def asset_filters(args):
-    where, params = [], []
-    q = args.get("q", "").strip()
+    query = search.parse(args.get("q", ""), search.ASSETS)
+    where, params = search.conditions(query, "assets")
+    q = query.text.strip()
     if q:
         where.append("(asset_tag = ? OR hostname LIKE ? OR ip_address LIKE ? OR owner_name LIKE ? OR operating_system LIKE ?)")
         params += [q.upper(), f"%{q}%", f"{q}%", f"%{q}%", f"%{q}%"]
@@ -54,7 +55,8 @@ def index():
     rows, pager = paginate(conn, f"SELECT * FROM assets {where} ORDER BY {sort.sql}",
                            f"SELECT COUNT(*) FROM assets {where}", params, current_app.config["PAGE_SIZE"])
     sites = [r[0] for r in conn.execute("SELECT DISTINCT site FROM assets WHERE site IS NOT NULL ORDER BY 1")]
-    return render_template("assets/list.html", assets=rows, pager=pager, filters=request.args, sites=sites, sort=sort)
+    return render_template("assets/list.html", assets=rows, pager=pager, filters=request.args, sites=sites, sort=sort,
+                           sq=page_query(request.args.get("q", ""), "assets"))
 
 
 @bp.route("/export.<fmt>")

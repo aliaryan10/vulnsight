@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+{% import "_macros.html" as ui_base with context %}
 <html lang="en" data-bs-theme="light">
 <head>
   <meta charset="utf-8">
@@ -74,7 +75,8 @@
       <button class="icon-btn" id="sidebarToggle" type="button" aria-label="Collapse or expand the menu" title="Collapse / expand menu"><i class="bi bi-layout-sidebar"></i></button>
       <form class="search" action="{{ url_for('dashboard.search') }}" method="get" role="search">
         <i class="bi bi-search"></i>
-        <input class="form-control" type="search" name="q" id="globalSearch" placeholder="Search finding #, CVE, SYN-, AST-, host or IP…" autocomplete="off" aria-label="Search">
+        <input class="form-control" type="search" name="q" id="globalSearch" value="{{ request.args.get('q', '') if request.endpoint == 'dashboard.search' }}" placeholder="Search everything: finding #, CVE, VSA-, AST-, IP or field:value…" autocomplete="off" aria-label="Search everything">
+        {{ ui_base.search_help_menu(none) }}
         <kbd>/</kbd>
       </form>
       <div class="ms-auto d-flex align-items-center gap-2">

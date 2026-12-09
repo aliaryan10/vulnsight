@@ -132,3 +132,11 @@ def csv_response(filename: str, header: list, rows) -> Response:
         yield buf.getvalue()
     return Response(generate(), mimetype="text/csv",
                     headers={"Content-Disposition": f"attachment; filename={filename}"})
+
+
+def page_query(q: str, scope: str):
+    """The parsed search of one page, with its errors and ignored fields, for the result note."""
+    from core import search
+    query = search.parse(q, search.SCOPES[scope])
+    search.conditions(query, scope)
+    return query

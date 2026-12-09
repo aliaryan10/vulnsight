@@ -17,7 +17,7 @@ import click
 from flask import Flask, g, render_template
 
 from config import Config
-from core import database, security, timeutil
+from core import database, search, security, timeutil
 from core import reference as ref
 from core.analytics import overlap_text
 from core.risk_engine import CRITICALITY_LABELS, PRIORITY_LABELS, Model, save_model
@@ -81,6 +81,7 @@ def register_template_helpers(app: Flask) -> None:
             "TZ_LABEL": timeutil.tz_label(),
             "overlap_text": overlap_text,
             "cache_time": database.cache_time,
+            "search_help": search.help_rows,
             "nav_counts": nav_counts() if g.get("user") else {},
         }
 

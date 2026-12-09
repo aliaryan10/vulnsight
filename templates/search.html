@@ -2,14 +2,63 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Search{% endblock %}
 {% block content %}
-{{ ui.page_head('Search results for “' ~ q ~ '”', 'Tip: a number opens that finding, CVE-/SYN- opens the vulnerability, AST- or an IP opens the asset.') }}
+{{ ui.page_head('Search results for “' ~ q ~ '”', 'Findings, assets, vulnerabilities and scans. A number opens that finding; CVE-, VSA- or SCN- opens the vulnerability; AST- or an IP opens the asset. Combine fields such as priority:P1 status:open with free text.') }}
+
+{% set total = groups.values()|map(attribute='total')|sum %}
+<div class="card-x mb-3">
+  <form class="filter-bar" method="get" action="{{ url_for('dashboard.search') }}">
+    {{ ui.search_input(none, q, 'Search everything…') }}
+    <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-search me-1"></i>Search</button>
+  </form>
+  <div class="result-note search-note">
+    {% if sq.terms %}<i class="bi bi-funnel me-1"></i>Fields {% for n, v in sq.terms %}<span class="badge-x tag mono">{{ n }}: {{ v }}</span> {% endfor %}{% if sq.text %}and text “{{ sq.text }}”{% endif %} · {% endif %}
+    <b>{{ total|num }}{{ '+' if groups.values()|selectattr('total', 'gt', 10000)|list }}</b> result{{ 's' if total != 1 }} in
+    {% for scope, g in groups.items() %}<a href="#{{ scope }}">{{ scope|capitalize }} ({{ g.total|num }}{{ '+' if g.total > 10000 }})</a>{{ ', ' if not loop.last }}{% endfor %}{% if not groups %}no group{% endif %}.
+    {% for e in sq.errors %}<div class="overdue"><i class="bi bi-exclamation-triangle me-1"></i>{{ e }}</div>{% endfor %}
+    {% for scope, missing in skipped %}<div class="text-3 small"><i class="bi bi-dash-circle me-1"></i>{{ scope|capitalize }} not searched: they have no {% for m in missing %}<code>{{ m }}:</code>{{ ', ' if not loop.last }}{% endfor %} field.</div>{% endfor %}
+  </div>
+</div>
+
 <div class="row g-3">
-  <div class="col-xl-6"><div class="card-x h-100"><div class="card-head"><h2>Vulnerabilities</h2><a class="small" href="{{ url_for('vulns.index', q=q) }}">All matches</a></div>
-    <table class="table-x compact"><tbody>{% for v in vulns %}<tr data-href="{{ url_for('vulns.detail', vuln_id=v.id) }}"><td class="title-cell"><span class="t">{{ v.title }}</span><span class="s mono">{{ v.vuln_ref }}</span></td><td>{{ ui.sev_from_cvss(v.cvss_score or 0) }}</td><td class="num-cell small">{{ v.open_findings|num }} active</td></tr>
-    {% else %}<tr><td>{{ ui.empty('No vulnerabilities match.') }}</td></tr>{% endfor %}</tbody></table></div></div>
-  <div class="col-xl-6"><div class="card-x h-100"><div class="card-head"><h2>Assets</h2><a class="small" href="{{ url_for('assets.index', q=q) }}">All matches</a></div>
-    <table class="table-x compact"><tbody>{% for a in assets %}<tr data-href="{{ url_for('assets.detail', asset_id=a.id) }}"><td><b>{{ a.hostname }}</b><div class="small text-3"><span class="mono">{{ a.asset_tag }}</span> · {{ a.owner_role }}</div></td><td class="small mono">{{ a.ip_address }}</td><td class="num-cell small">{{ a.open_findings|num }} active</td></tr>
+  {% if 'findings' in groups %}{% set g = groups.findings %}
+  <div class="col-12" id="findings"><div class="card-x">
+    <div class="card-head"><div><h2><i class="bi bi-bug me-1"></i>Findings <span class="badge-x tag ms-1">{{ g.total|num }}{{ '+' if g.total > 10000 }}</span></h2><p class="hint">Highest risk first.</p></div>
+      {% if g.total %}<a class="small" href="{{ url_for('findings.index', q=q, list=1) }}">All {{ g.total|num }}{{ '+' if g.total > 10000 }} findings</a>{% endif %}</div>
+    <div class="table-wrap"><table class="table-x compact"><tbody>
+    {% for f in g.rows %}
+      <tr data-href="{{ url_for('findings.detail', finding_id=f.id) }}">
+        <td class="title-cell"><a class="t" href="{{ url_for('findings.detail', finding_id=f.id) }}">{{ f.title }}</a><span class="s mono">VLN-{{ '%06d'|format(f.id) }} · {{ f.vuln_ref }}{% if f.port %} · port {{ f.port }}{% endif %}</span></td>
+        <td class="small">{{ f.hostname }}<div class="text-3 mono">{{ f.ip_address or f.asset_tag }}</div></td>
+        <td>{{ ui.priority(f.priority) }}</td>
+        <td>{{ ui.risk(f.risk_score, f.priority) }}</td>
+        <td><span class="badge-x st-{{ f.status|lower|replace(' ', '-') }}">{{ f.status }}</span></td>
+      </tr>
+    {% else %}<tr><td>{{ ui.empty('No findings match.') }}</td></tr>{% endfor %}
+    </tbody></table></div></div></div>
+  {% endif %}
+
+  {% if 'assets' in groups %}{% set g = groups.assets %}
+  <div class="col-xl-6" id="assets"><div class="card-x h-100">
+    <div class="card-head"><h2><i class="bi bi-hdd-network me-1"></i>Assets <span class="badge-x tag ms-1">{{ g.total|num }}</span></h2>
+      {% if g.total %}<a class="small" href="{{ url_for('assets.index', q=q) }}">All {{ g.total|num }} assets</a>{% endif %}</div>
+    <table class="table-x compact"><tbody>{% for a in g.rows %}<tr data-href="{{ url_for('assets.detail', asset_id=a.id) }}"><td><b>{{ a.hostname }}</b><div class="small text-3"><span class="mono">{{ a.asset_tag }}</span> · {{ a.owner_role }}</div></td><td class="small mono">{{ a.ip_address }}</td><td class="num-cell small">{{ a.open_findings|num }} active</td></tr>
     {% else %}<tr><td>{{ ui.empty('No assets match.') }}</td></tr>{% endfor %}</tbody></table></div></div>
-  <div class="col-12"><a class="btn btn-ghost btn-sm" href="{{ url_for('findings.index', q=q, list=1) }}"><i class="bi bi-bug me-1"></i>Search findings for “{{ q }}”</a></div>
+  {% endif %}
+
+  {% if 'vulnerabilities' in groups %}{% set g = groups.vulnerabilities %}
+  <div class="col-xl-6" id="vulnerabilities"><div class="card-x h-100">
+    <div class="card-head"><h2><i class="bi bi-journal-code me-1"></i>Vulnerabilities <span class="badge-x tag ms-1">{{ g.total|num }}</span></h2>
+      {% if g.total %}<a class="small" href="{{ url_for('vulns.index', q=q) }}">All {{ g.total|num }} vulnerabilities</a>{% endif %}</div>
+    <table class="table-x compact"><tbody>{% for v in g.rows %}<tr data-href="{{ url_for('vulns.detail', vuln_id=v.id) }}"><td class="title-cell"><span class="t">{{ v.title }}</span><span class="s mono">{{ v.vuln_ref }}</span></td><td>{{ ui.sev_from_cvss(v.cvss_score or 0) }}</td><td class="num-cell small">{{ v.open_findings|num }} active</td></tr>
+    {% else %}<tr><td>{{ ui.empty('No vulnerabilities match.') }}</td></tr>{% endfor %}</tbody></table></div></div>
+  {% endif %}
+
+  {% if 'scans' in groups %}{% set g = groups.scans %}
+  <div class="col-12" id="scans"><div class="card-x">
+    <div class="card-head"><h2><i class="bi bi-cloud-arrow-up me-1"></i>Scans <span class="badge-x tag ms-1">{{ g.total|num }}</span></h2>
+      <a class="small" href="{{ url_for('imports.index') }}">Scan history</a></div>
+    <table class="table-x compact"><tbody>{% for s in g.rows %}<tr><td><b>{{ s.name }}</b><div class="small text-3">{{ s.filename or '—' }}</div></td><td class="small">{{ s.source }} · {{ s.scan_type|capitalize }}</td><td class="small">{{ s.imported_at|datetime }}</td><td class="num-cell small">{{ s.records_total|num }} records</td></tr>
+    {% else %}<tr><td>{{ ui.empty('No scans match.') }}</td></tr>{% endfor %}</tbody></table></div></div>
+  {% endif %}
 </div>
 {% endblock %}

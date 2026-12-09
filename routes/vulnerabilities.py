@@ -11,13 +11,13 @@ import re
 
 from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 
-from core import jobs, reference as ref
+from core import jobs, reference as ref, search
 from core.cvss import LABELS as CVSS_LABELS, base_score, explain, severity
 from core.database import bump_data_version, get_db, now_iso
 from core.enrichment import apply_nvd, enrich_nvd, lookup_cve
 from core.risk_engine import rescore_vulnerability, vuln_factors
 from core.security import audit, login_required, role_required
-from routes import Sort, export_response, paginate
+from routes import Sort, export_response, page_query, paginate
 
 bp = Blueprint("vulns", __name__, url_prefix="/vulnerabilities")
 CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,}$")
@@ -29,10 +29,11 @@ SORTS = {"findings": ("open_findings", "desc"), "cvss": ("cvss_score", "desc"), 
 
 
 def vuln_filters(args):
-    where, params = [], []
-    q = args.get("q", "").strip()
+    query = search.parse(args.get("q", ""), search.VULNS)
+    where, params = search.conditions(query, "vulnerabilities")
+    q = query.text.strip()
     if q:
-        if re.match(r"^(CVE|SYN|SCN)-", q, re.I):
+        if re.match(r"^(CVE|VSA|SCN)-", q, re.I):
             where.append("vuln_ref LIKE ?")
             params.append(q.upper() + "%")
         elif re.match(r"^CWE-\d+$", q, re.I):
@@ -73,7 +74,8 @@ def index():
                                     SUM(source = 'Scanner') scn, SUM(in_kev) kev, SUM(intel_status = 'Pending') pending
                                FROM vulnerabilities""").fetchone()
     return render_template("vulns/list.html", vulns=rows, pager=pager, filters=request.args, techs=techs,
-                           counts=counts, maturities=list(ref.EXPLOIT_MATURITY), sort=sort)
+                           counts=counts, maturities=list(ref.EXPLOIT_MATURITY), sort=sort,
+                           sq=page_query(request.args.get("q", ""), "vulnerabilities"))
 
 
 @bp.route("/export.<fmt>")
@@ -201,10 +203,10 @@ def create():
             if not errors:
                 year = now_iso()[:4]
                 n = (conn.execute("SELECT COUNT(*) FROM vulnerabilities WHERE source = 'Non-CVE'").fetchone()[0] or 0) + 1
-                ref_id = f"SYN-{year}-{n:05d}"
+                ref_id = f"VSA-{year}-{n:05d}"
                 while conn.execute("SELECT 1 FROM vulnerabilities WHERE vuln_ref = ?", (ref_id,)).fetchone():
                     n += 1
-                    ref_id = f"SYN-{year}-{n:05d}"
+                    ref_id = f"VSA-{year}-{n:05d}"
                 vector = form["cvss_vector"] if form["cvss_vector"].startswith("CVSS:") else "CVSS:3.1/" + form["cvss_vector"]
                 cur = conn.execute(
                     """INSERT INTO vulnerabilities (vuln_ref, source, title, description, solution, category, technology,

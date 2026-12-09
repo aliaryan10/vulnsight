@@ -24,7 +24,7 @@
   <form class="filter-bar" method="get">
     {% for k in ['status', 'kev', 'overdue', 'gaps', 'rules', 'review', 'asset', 'vuln', 'assignee', 'sort', 'dir'] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}
     <input type="hidden" name="page" value="1">
-    <input class="form-control grow" type="search" name="q" value="{{ filters.get('q', '') }}" placeholder="Finding #, CVE / SYN- / SCN- ref, AST- tag, IP, CWE, host, product…">
+    {{ ui.search_input('findings', filters.get('q', ''), 'Finding #, CVE / VSA- / SCN- ref, AST- tag, IP, CWE, host, product…') }}
     {{ ui.select('priority', ['P1', 'P2', 'P3', 'P4'], filters.get('priority'), 'Any priority', PRIORITY_LABELS) }}
     {{ ui.select('severity', ['Critical', 'High', 'Medium', 'Low', 'Info'], filters.get('severity'), 'Any CVSS severity') }}
     {{ ui.select('exposure', REF.EXPOSURE_LEVELS, filters.get('exposure'), 'Any exposure') }}
@@ -36,8 +36,9 @@
     {{ ui.select('source', ['NVD', 'Non-CVE', 'Scanner'], filters.get('source'), 'Any source', {'NVD': 'CVE (NVD)', 'Non-CVE': 'Non-CVE', 'Scanner': 'Scanner check'}) }}
     {{ ui.filter_buttons(url_for('findings.index'), filters) }}
   </form>
+  {{ ui.search_note(sq) }}
 
-  {% if search_kind and search_kind != 'text' %}
+  {% if search_kind and search_kind not in ('text', 'fields') %}
   <div class="result-note"><i class="bi bi-bullseye me-1"></i>Exact match on <b>{{ {'id': 'finding number', 'vuln': 'vulnerability reference', 'asset': 'asset tag', 'ip': 'IP address', 'cwe': 'CWE'}[search_kind] }}</b> “{{ filters.q }}”.</div>
   {% endif %}
 

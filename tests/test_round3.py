@@ -7,6 +7,8 @@ Groups
   RescanReviewTests   rescan outcomes: verified fixed / still vulnerable / not re-detected - needs review
   PerformanceTests    no page calls a live feed, feed refreshes run as background jobs, stale-while-revalidate cache
   FilterTests         dropdown filters are staged: Apply and Reset on every filter bar, no auto-submit
+  SearchSyntaxTests   field:value search on each page, combined terms, grouped global search, help menu
+  PrefixTests         Non-CVE references use VSA-; an existing database is migrated from SYN-
   SortTests           every sortable header toggles asc / desc, shows an arrow, keeps the sort in the URL and pages
 """
 import csv
@@ -452,6 +454,144 @@ class FilterTests(unittest.TestCase):
         self.assertRegex(bar, r'<input type="checkbox" name="kev" value="1" checked>')
         self.assertRegex(bar, r'<input type="checkbox" name="overdue" value="1" >')
         self.assertEqual(self.c.get("/remediation/?kev=1&overdue=1&priority=P1").status_code, 200)
+
+
+
+SEARCH_CSV = (b"hostname,ip_address,title,cve_id,cvss_score,port,owner_role,business_function\n"
+              b"web01,192.168.56.101,vsftpd backdoor,CVE-2011-2523,9.8,21,System Administrator,Finance & Accounting\n"
+              b"web01,192.168.56.101,Apache Tomcat AJP Ghostcat,CVE-2020-1938,9.8,8009,System Administrator,Finance & Accounting\n"
+              b"hr02,10.9.9.2,OpenSSH weak config,,5.3,22,HR Officer,Human Resources\n")
+
+
+class SearchSyntaxTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app, cls.tmp = make_app()
+        conn = database.connect(cls.app.config["DATABASE"])
+        run_import(conn, "s.csv", SEARCH_CSV, "t", scan_type="baseline")
+        cls.ids = {r[0]: r[1] for r in conn.execute(
+            "SELECT v.title, f.id FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id")}
+        cls.tag = conn.execute("SELECT asset_tag FROM assets WHERE hostname = 'web01'").fetchone()[0]
+        conn.close()
+        cls.c = login(cls.app)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def rows(self, url):
+        html = self.c.get(url).text
+        return {t for t in self.ids if t in html}, html
+
+    def test_parser(self):
+        from core import search
+        q = search.parse('priority:P1 status:open owner:"Finance & Accounting" apache tag:AST-1 http://x')
+        self.assertEqual(q.terms, [("priority", "P1"), ("status", "open"), ("owner", "Finance & Accounting"),
+                                   ("asset", "AST-1")])
+        self.assertEqual(q.text, "apache http://x")
+        q = search.parse("priority:P1 os:linux", search.FINDINGS)
+        self.assertEqual(q.ignored, ["os:linux"])
+        q = search.parse("priority:P9")
+        search.conditions(q, "findings")
+        self.assertTrue(q.errors)
+
+    def test_findings_fields(self):
+        cases = {
+            "cve:CVE-2011-2523": {"vsftpd backdoor"},
+            "ip:192.168.56.101": {"vsftpd backdoor", "Apache Tomcat AJP Ghostcat"},
+            f"asset:{self.tag}": {"vsftpd backdoor", "Apache Tomcat AJP Ghostcat"},
+            "owner:finance": {"vsftpd backdoor", "Apache Tomcat AJP Ghostcat"},
+            "owner:hr": {"OpenSSH weak config"},
+            "port:8009": {"Apache Tomcat AJP Ghostcat"},
+            "status:open ip:192.168.56.101 tomcat": {"Apache Tomcat AJP Ghostcat"},
+            f"id:{self.ids['OpenSSH weak config']}": {"OpenSSH weak config"},
+            "status:closed": set(),
+        }
+        for q, expected in cases.items():
+            found, _ = self.rows(f"/findings/?q={q}&list=1")
+            self.assertEqual(found, expected, q)
+
+    def test_priority_and_combined_terms(self):
+        from core.database import connect
+        conn = connect(self.app.config["DATABASE"])
+        prio = conn.execute("SELECT priority FROM findings WHERE id = ?", (self.ids["vsftpd backdoor"],)).fetchone()[0]
+        conn.close()
+        found, html = self.rows(f"/findings/?q=priority:{prio} cve:CVE-2011-2523")
+        self.assertEqual(found, {"vsftpd backdoor"})
+        self.assertIn("priority: " + prio, html)                              # the result note
+
+    def test_bad_value_and_foreign_field(self):
+        found, html = self.rows("/findings/?q=priority:P9")
+        self.assertEqual(found, set())
+        self.assertIn("Priority must be P1, P2, P3 or P4", html)
+        found, html = self.rows("/assets/?q=priority:P1")
+        self.assertIn("Not a field on this page", html)
+
+    def test_page_scopes(self):
+        html = self.c.get("/assets/?q=owner:hr").text
+        self.assertIn("hr02", html)
+        self.assertNotIn(">web01<", html)
+        html = self.c.get("/vulnerabilities/?q=cve:CVE-2020-1938").text
+        self.assertIn("Ghostcat", html)
+        self.assertNotIn("vsftpd", html)
+
+    def test_global_search_groups_results(self):
+        html = self.c.get("/search?q=web01").text
+        for group in ('id="findings"', 'id="assets"', 'id="vulnerabilities"', 'id="scans"'):
+            self.assertIn(group, html)
+        self.assertIn("Apache Tomcat AJP Ghostcat", html)
+        html = self.c.get("/search?q=priority:P1 status:open").text
+        self.assertIn('id="findings"', html)
+        self.assertNotIn('id="assets"', html)
+        self.assertIn("Assets not searched", html)
+        html = self.c.get("/search?q=ip:192.168.56.101").text
+        self.assertIn('id="findings"', html)
+        self.assertIn('id="assets"', html)
+        # bare identifiers still jump to the record
+        self.assertEqual(self.c.get("/search?q=CVE-2011-2523").status_code, 302)
+        self.assertEqual(self.c.get(f"/search?q={self.tag}").status_code, 302)
+
+    def test_help_menu_lists_page_fields(self):
+        html = self.c.get("/assets/").text
+        self.assertIn('data-insert="os:"', html)
+        self.assertNotIn('data-insert="priority:"', html.split('class="search-field')[1].split("</div>\n  </div>")[0])
+        self.assertIn('data-insert="priority:"', self.c.get("/findings/").text)
+
+
+class PrefixTests(unittest.TestCase):
+    def test_new_non_cve_reference_and_migration(self):
+        app, tmp = make_app()
+        try:
+            conn = database.connect(app.config["DATABASE"])
+            conn.execute("INSERT INTO vulnerabilities (vuln_ref, source, title, cvss_score) "
+                         "VALUES ('SYN-2025-00007', 'Non-CVE', 'Old prefix', 5)")
+            conn.commit()
+            database.init_schema(conn)                                   # start-up migration
+            self.assertEqual(conn.execute("SELECT vuln_ref FROM vulnerabilities WHERE title = 'Old prefix'")
+                             .fetchone()[0], "VSA-2025-00007")
+            conn.close()
+            c = login(app)
+            self.assertIn("Old prefix", c.get("/vulnerabilities/?q=VSA-2025").text)
+            self.assertEqual(c.get("/search?q=VSA-2025-00007").status_code, 302)
+            r = c.post("/vulnerabilities/new", data={
+                "csrf_token": csrf(c, "/vulnerabilities/new"), "kind": "custom", "title": "Custom app weakness",
+                "cvss_vector": "AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "category": "Web", "solution": "Fix it"})
+            self.assertEqual(r.status_code, 302)
+            conn = database.connect(app.config["DATABASE"])
+            ref = conn.execute("SELECT vuln_ref FROM vulnerabilities WHERE title = 'Custom app weakness'").fetchone()[0]
+            conn.close()
+            self.assertRegex(ref, r"^VSA-\d{4}-\d{5}$")
+        finally:
+            tmp.cleanup()
+
+    def test_no_old_prefix_left(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for folder in ("templates", "static/js", "routes", "scripts"):
+            for dirpath, _d, files in os.walk(os.path.join(root, folder)):
+                for name in files:
+                    if name.endswith((".py", ".html", ".js")):
+                        with open(os.path.join(dirpath, name), encoding="utf-8") as fh:
+                            self.assertNotIn("SYN-", fh.read(), name)
 
 
 if __name__ == "__main__":

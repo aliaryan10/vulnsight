@@ -406,6 +406,16 @@ const VS = (() => {
         const p = f.querySelector('input[name="page"]'); if (p) p.value = 1;
       });
     });
+    // search help: a field from the menu is added to the search box
+    document.addEventListener('click', (e) => {
+      const item = e.target.closest('.search-help-item');
+      if (!item) return;
+      const input = item.closest('form, .search-field').querySelector('input[type=search]');
+      const cur = input.value.trim();
+      input.value = (cur ? cur + ' ' : '') + item.dataset.insert;
+      input.focus(); input.setSelectionRange(input.value.length, input.value.length);
+      input.form?.classList.add('dirty');
+    });
     // tooltips for the collapsed sidebar
     if (window.bootstrap) $$('.side-link').forEach(el => new bootstrap.Tooltip(el, { trigger: 'hover',
       title: () => document.body.classList.contains('sb-collapsed') ? el.getAttribute('title') || el.textContent.trim() : '' }));

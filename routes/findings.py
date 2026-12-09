@@ -3,13 +3,13 @@ import re
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from core import reference as ref
+from core import reference as ref, search
 from core.cvss import explain as explain_vector
 from core.database import get_db
 from core.risk_engine import COMPONENTS, RULE_TEXT, asset_factors, load_model, vuln_factors
 from core.security import audit, login_required, role_required
 from core.workflow import STATUSES, WorkflowError, allowed_next, assign, change_status, touch
-from routes import Sort, export_response, paginate
+from routes import Sort, export_response, page_query, paginate
 
 bp = Blueprint("findings", __name__, url_prefix="/findings")
 
@@ -25,7 +25,7 @@ SEVERITY_RANGES = {"Critical": (9, 10.1), "High": (7, 9), "Medium": (4, 7), "Low
 ASSET_FILTERS = {"exposure": "exposure", "device_class": "device_class", "function": "business_function",
                  "environment": "environment", "owner_role": "owner_role", "privilege": "privilege_level"}
 ID_RE = re.compile(r"^(?:#|VLN-?)?0*(\d+)$", re.I)
-VULN_RE = re.compile(r"^(CVE-\d{4}-\d+|SYN-\d{4}-\d+|SCN-\d+)$", re.I)
+VULN_RE = search.REF_RE
 IP_RE = re.compile(r"^\d{1,3}(\.\d{1,3}){1,3}\.?$")
 
 
@@ -59,8 +59,9 @@ def interpret_search(q: str):
 
 def build_filters(args):
     """Translate the filter bar (query string) into a safe, parameterised WHERE clause."""
-    where, params = [], []
-    cond, p, _kind = interpret_search(args.get("q", ""))
+    query = search.parse(args.get("q", ""), search.FINDINGS)
+    where, params = search.conditions(query, "findings")        # field:value terms
+    cond, p, _kind = interpret_search(query.text)                # the rest, as before
     if cond:
         where.append(cond)
         params += p
@@ -131,9 +132,10 @@ def index():
     sort = findings_sort()
     rows, pager = paginate(conn, f"{SELECT} {where} ORDER BY {sort.sql}",
                            f"SELECT COUNT(*) FROM findings f {where}", params, current_app.config["PAGE_SIZE"])
-    _c, _p, kind = interpret_search(q)
+    sq = page_query(q, "findings")
+    kind = interpret_search(sq.text)[2] if not sq.has_fields else ("fields" if not sq.text else "text")
     return render_template("findings/list.html", findings=rows, pager=pager, filters=request.args,
-                           statuses=STATUSES, search_kind=kind, teams=ref.REMEDIATION_TEAMS, sort=sort)
+                           statuses=STATUSES, search_kind=kind, teams=ref.REMEDIATION_TEAMS, sort=sort, sq=sq)
 
 
 @bp.route("/export.<fmt>")

@@ -10,7 +10,7 @@
   <form class="filter-bar" method="get">
     {% for k in ["sort", "dir"] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}
     <input type="hidden" name="page" value="1">
-    <input class="form-control grow" type="search" name="q" value="{{ filters.get('q', '') }}" placeholder="AST- tag, hostname, IP, owner or operating system…">
+    {{ ui.search_input('assets', filters.get('q', ''), 'AST- tag, hostname, IP, owner or operating system…') }}
     {{ ui.select('device_class', REF.DEVICE_CLASSES, filters.get('device_class'), 'Any device class') }}
     {{ ui.select('type', REF.ASSET_TYPES|list, filters.get('type'), 'Any type') }}
     {{ ui.select('owner_role', REF.OWNER_ROLES|list, filters.get('owner_role'), 'Any owner role') }}
@@ -23,6 +23,7 @@
     {{ ui.select('site', sites, filters.get('site'), 'Any site') }}
     {{ ui.filter_buttons(url_for('assets.index'), filters) }}
   </form>
+  {{ ui.search_note(sq) }}
   <div class="table-wrap">
     <table class="table-x">
       <thead><tr>

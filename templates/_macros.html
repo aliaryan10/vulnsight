@@ -151,6 +151,40 @@
   </div>
 {%- endmacro %}
 
+{# Search box with a field-syntax help menu. scope: findings | assets | vulnerabilities | none (all). #}
+{% macro search_input(scope, value, placeholder, name='q', cls='form-control grow') -%}
+  <div class="search-field {{ 'grow' if 'grow' in cls }}">
+    <input class="{{ cls }}" type="search" name="{{ name }}" value="{{ value }}" placeholder="{{ placeholder }}" autocomplete="off" aria-label="Search">
+    {{ search_help_menu(scope, 'start') }}
+  </div>
+{%- endmacro %}
+
+{% macro search_help_menu(scope, align='end') -%}
+  <div class="dropdown search-help">
+    <button class="search-help-btn" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Search fields" aria-label="Search fields"><i class="bi bi-question-circle"></i></button>
+    <div class="dropdown-menu dropdown-menu-{{ align }} search-help-menu">
+      <div class="px-3 pt-2 pb-1 small"><b>Search fields</b>{% if scope %} <span class="text-3">on this page</span>{% endif %}</div>
+      <div class="px-3 pb-2 small text-3">Combine fields and free text, e.g. <code>priority:P1 status:open apache</code>. Quote values with spaces: <code>owner:"Finance &amp; Accounting"</code>.</div>
+      <div class="search-help-list">
+      {% for name, example, what in search_help(scope) %}
+        <button type="button" class="dropdown-item search-help-item" data-insert="{{ name }}:"><code>{{ name }}:{{ example }}</code><span class="text-3">{{ what }}</span></button>
+      {% endfor %}
+      </div>
+    </div>
+  </div>
+{%- endmacro %}
+
+{# What the search understood: field terms, errors, fields this page does not have. #}
+{% macro search_note(sq) -%}
+  {% if sq and (sq.terms or sq.errors or sq.ignored) %}
+  <div class="result-note search-note">
+    {% if sq.terms %}<i class="bi bi-funnel me-1"></i>Searching {% for n, v in sq.terms %}<span class="badge-x tag mono">{{ n }}: {{ v }}</span> {% endfor %}{% if sq.text %}and “{{ sq.text }}”{% endif %}{% endif %}
+    {% for e in sq.errors %}<div class="overdue"><i class="bi bi-exclamation-triangle me-1"></i>{{ e }}</div>{% endfor %}
+    {% if sq.ignored %}<div class="text-2"><i class="bi bi-info-circle me-1"></i>Not a field on this page, ignored: {% for t in sq.ignored %}<code>{{ t }}</code> {% endfor %}— use the search bar at the top to search everything.</div>{% endif %}
+  </div>
+  {% endif %}
+{%- endmacro %}
+
 {% macro empty(text, icon='inbox') -%}
   <div class="empty"><i class="bi bi-{{ icon }}"></i>{{ text }}</div>
 {%- endmacro %}
