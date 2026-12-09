@@ -6,6 +6,7 @@ Groups
   LabSubnetTests      LAB_SUBNETS applies to every import source and the asset form
   RescanReviewTests   rescan outcomes: verified fixed / still vulnerable / not re-detected - needs review
   PerformanceTests    no page calls a live feed, feed refreshes run as background jobs, stale-while-revalidate cache
+  FilterTests         dropdown filters are staged: Apply and Reset on every filter bar, no auto-submit
   SortTests           every sortable header toggles asc / desc, shows an arrow, keeps the sort in the URL and pages
 """
 import csv
@@ -405,6 +406,52 @@ class PerformanceTests(unittest.TestCase):
         c = login(self.app)
         self.assertIn("Figures as of", c.get("/").text)
         self.assertIn("Figures as of", c.get("/reports/").text)
+
+
+
+class FilterTests(unittest.TestCase):
+    PAGES = ["/findings/", "/assets/", "/vulnerabilities/", "/remediation/", "/remediation/reassessment?tab=log", "/audit"]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app, cls.tmp = make_app()
+        seed_small(cls.app, hosts=5, per_host=5)
+        cls.c = login(cls.app)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def bar(self, url):
+        html = self.c.get(url).text
+        m = re.search(r'<form class="filter-bar".*?</form>', html, re.S)
+        self.assertIsNotNone(m, url)
+        return m.group(0)
+
+    def test_every_filter_bar_has_apply_and_reset(self):
+        for url in self.PAGES:
+            bar = self.bar(url)
+            self.assertIn("data-apply", bar, url)
+            self.assertIn("Reset", bar, url)
+            self.assertNotIn("data-autosubmit", bar, url)
+
+    def test_reset_is_disabled_without_filters_and_keeps_the_sort(self):
+        self.assertIn('class="btn btn-ghost btn-sm disabled"', self.bar("/findings/"))
+        bar = self.bar("/findings/?priority=P1&severity=High&sort=cvss&dir=asc")
+        reset = re.search(r'<a class="btn btn-ghost btn-sm\s*" href="([^"]+)"', bar).group(1)
+        self.assertEqual(reset.replace("&amp;", "&"), "/findings/?sort=cvss&dir=asc")
+        self.assertRegex(bar, r'class="form-select is-set" name="priority"')
+
+    def test_several_filters_combine(self):
+        html = self.c.get("/findings/?priority=P1&severity=Critical&exposure=Internet-facing").text
+        self.assertEqual(self.c.get("/findings/?priority=P1&severity=Critical&exposure=Internet-facing").status_code, 200)
+        self.assertIn("selected", html)
+
+    def test_board_chips_are_staged_checkboxes(self):
+        bar = self.bar("/remediation/?kev=1")
+        self.assertRegex(bar, r'<input type="checkbox" name="kev" value="1" checked>')
+        self.assertRegex(bar, r'<input type="checkbox" name="overdue" value="1" >')
+        self.assertEqual(self.c.get("/remediation/?kev=1&overdue=1&priority=P1").status_code, 200)
 
 
 if __name__ == "__main__":

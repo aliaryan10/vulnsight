@@ -409,3 +409,11 @@ body.sb-collapsed .side-link .count.warn { background: #fbbf24; }
 .vs-tip.show { opacity: 1; }
 [data-tip] { cursor: default; }
 .hbar[data-tip]:hover .fil, .breakdown-row[data-tip]:hover .bd-fill { filter: brightness(1.12); }
+/* staged filters: Apply / Reset */
+.filter-actions { display: inline-flex; gap: 6px; align-items: center; }
+.filter-bar .btn .apply-dot { display: none; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); margin-left: 6px; }
+.filter-bar.dirty .btn .apply-dot { display: inline-block; }
+.filter-bar .form-select.is-set { border-color: var(--accent); background-color: var(--accent-soft); }
+.chip-check { cursor: pointer; user-select: none; margin: 0; position: relative; }
+.chip-check input { position: absolute; opacity: 0; width: 0; height: 0; }
+.chip-check:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }

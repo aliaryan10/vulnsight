@@ -4,7 +4,8 @@
 {% block content %}
 {{ ui.page_head('Audit log', 'Security-relevant events: sign-ins, imports, status changes, exports and settings changes.') }}
 <div class="card-x">
-  <form class="filter-bar" method="get">{% for k in ['sort', 'dir'] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}{{ ui.select('action', actions, filters.get('action'), 'All actions') }}</form>
+  <form class="filter-bar" method="get">{% for k in ['sort', 'dir'] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}{{ ui.select('action', actions, filters.get('action'), 'All actions') }}
+    {{ ui.filter_buttons(url_for('admin.audit_log'), filters) }}</form>
   <div class="table-wrap"><table class="table-x compact">
     <thead><tr>{% for key, label in [('when', 'When'), ('user', 'User'), ('action', 'Action'), ('details', 'Details'), ('ip', 'IP')] %}<th>{{ ui.sort_link(label, key, filters, sort) }}</th>{% endfor %}</tr></thead>
     <tbody>{% for r in rows %}<tr><td class="small text-nowrap">{{ r.created_at|datetime }}</td><td class="small">{{ r.username or '—' }}</td>

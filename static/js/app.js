@@ -393,6 +393,19 @@ const VS = (() => {
       const b = f.querySelector('button[type="submit"], button:not([type])');
       if (b) { b.disabled = true; b.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>${f.dataset.busy}`; }
     }));
+    // filter bars: choices are staged and run only on Apply; the button shows a dot while changes are pending
+    $$('form.filter-bar').forEach(f => {
+      f.addEventListener('change', (e) => {
+        if (e.target.matches('.chip-check input')) e.target.closest('.chip-check').classList.toggle('on', e.target.checked);
+        if (e.target.matches('select')) e.target.classList.toggle('is-set', !!e.target.value);
+        f.classList.add('dirty');
+      });
+      f.addEventListener('input', (e) => { if (e.target.matches('input[type=search]')) f.classList.add('dirty'); });
+      f.addEventListener('submit', () => {           // empty values add nothing to the URL
+        $$('select, input[type=search]', f).forEach(el => { if (!el.value) el.disabled = true; });
+        const p = f.querySelector('input[name="page"]'); if (p) p.value = 1;
+      });
+    });
     // tooltips for the collapsed sidebar
     if (window.bootstrap) $$('.side-link').forEach(el => new bootstrap.Tooltip(el, { trigger: 'hover',
       title: () => document.body.classList.contains('sb-collapsed') ? el.getAttribute('title') || el.textContent.trim() : '' }));

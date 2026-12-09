@@ -18,11 +18,11 @@
     {{ ui.select('priority', ['P1', 'P2', 'P3', 'P4'], filters.get('priority'), 'Any priority', PRIORITY_LABELS) }}
     {{ ui.select('team', teams, filters.get('team'), 'Any team') }}
     {{ ui.select('function', functions, filters.get('function'), 'Any business function') }}
+    {% for k in filters if k.startswith(('c', 'o', 'w')) and k[1:] in ('sort', 'dir') %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}
     {% for key, label, icon in [('kev', 'Known exploited', 'fire'), ('overdue', 'Overdue', 'alarm')] %}
-      {% set args = dict(filters) %}{% set _ = args.update({key: '' if filters.get(key) == '1' else '1'}) %}
-      <a class="chip {{ 'on' if filters.get(key) == '1' }}" href="?{{ args|urlencode }}"><i class="bi bi-{{ icon }}"></i>{{ label }}</a>
+      <label class="chip chip-check {{ 'on' if filters.get(key) == '1' }}"><input type="checkbox" name="{{ key }}" value="1" {{ 'checked' if filters.get(key) == '1' }}><i class="bi bi-{{ icon }}"></i>{{ label }}</label>
     {% endfor %}
-    {% if filters|length %}<a class="btn btn-ghost btn-sm ms-auto" href="{{ url_for('remediation.board') }}">Reset</a>{% endif %}
+    {{ ui.filter_buttons(url_for('remediation.board'), filters, keep=('csort', 'cdir', 'osort', 'odir', 'wsort', 'wdir')) }}
   </form>
   <div class="result-note d-flex flex-wrap align-items-center gap-3">
     <span>Each column shows {{ limit }} findings in the chosen order{% if not card_sort.explicit %} (Closed: most recent){% endif %}. The count is the full total for the filters.</span>

@@ -25,8 +25,7 @@
     {{ ui.select('maturity', maturities, filters.get('maturity'), 'Any exploit maturity') }}
     {{ ui.select('epss', ['50', '10', '1'], filters.get('epss'), 'Any EPSS', {'50': 'EPSS ≥ 50%', '10': 'EPSS ≥ 10%', '1': 'EPSS ≥ 1%'}) }}
     {{ ui.select('intel', ['Enriched', 'Pending', 'Not found', 'Not applicable'], filters.get('intel'), 'Any intel status') }}
-    <button class="btn btn-primary btn-sm"><i class="bi bi-funnel me-1"></i>Apply</button>
-    {% if filters|length %}<a class="btn btn-ghost btn-sm" href="{{ url_for('vulns.index') }}">Reset</a>{% endif %}
+    {{ ui.filter_buttons(url_for('vulns.index'), filters) }}
   </form>
   <div class="px-3 pt-2 d-flex gap-2">
     {% for key, label, icon in [('kev', 'Known exploited', 'fire'), ('active', 'With active findings', 'bug')] %}

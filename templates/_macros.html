@@ -134,10 +134,21 @@
 {%- endmacro %}
 
 {% macro select(name, options, current, placeholder, labels=none) -%}
-  <select class="form-select" name="{{ name }}" data-autosubmit aria-label="{{ placeholder }}">
+  <select class="form-select {{ 'is-set' if current }}" name="{{ name }}" aria-label="{{ placeholder }}">
     <option value="">{{ placeholder }}</option>
     {% for o in options %}<option value="{{ o }}" {{ 'selected' if current|string == o|string }}>{{ labels[o] if labels else o }}</option>{% endfor %}
   </select>
+{%- endmacro %}
+
+{# Apply / Reset for a filter bar. Filters are staged and only run on Apply; Reset clears them
+   but keeps the sort order (and `keep` keys such as the tab). #}
+{% macro filter_buttons(base_url, filters, keep=('sort', 'dir'), ignore=('page',)) -%}
+  {%- set kept = {} -%}{%- for k in keep if filters.get(k) %}{% set _ = kept.update({k: filters[k]}) %}{% endfor -%}
+  {%- set active = [] -%}{%- for k, v in filters.items() if v and k not in keep and k not in ignore %}{% set _ = active.append(k) %}{% endfor -%}
+  <div class="filter-actions">
+    <button class="btn btn-primary btn-sm" type="submit" data-apply><i class="bi bi-funnel me-1"></i>Apply<span class="apply-dot" aria-hidden="true"></span></button>
+    <a class="btn btn-ghost btn-sm {{ 'disabled' if not active }}" href="{{ base_url }}{{ '?' ~ kept|urlencode if kept }}" {{ 'aria-disabled=true tabindex=-1' if not active }}><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</a>
+  </div>
 {%- endmacro %}
 
 {% macro empty(text, icon='inbox') -%}
