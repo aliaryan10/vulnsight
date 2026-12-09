@@ -112,6 +112,8 @@ Each can also be set as an environment variable of the same name.
 | `findings.csv` | 500,000 | Findings matched to software that is plausible on each asset type. A CVE never appears before its publication date. Findings are spread over 13 scans, four weeks apart; most of the existing backlog is already present at the baseline scan |
 | `scans.csv` | 13 | The baseline scan, then monthly scans. They are generated; the UI shows their source as **Scheduled scan** (no real scanner is named). Real imports keep their own source (Nmap, Greenbone/OpenVAS) and show a **Lab scan** badge |
 
+**Real lab scans** are in `data/samples/real/`: an Nmap discovery (`nmap_lab.xml`), a Greenbone/OpenVAS baseline (`openvas_baseline.xml`, 59 results) and the rescan after four services were remediated (`openvas_rescan.xml`, 53 results), all of one intentionally vulnerable VM on the isolated host-only network `192.168.56.0/24`. They are unedited tool output, can be downloaded from the Import Center, and are imported end to end by `LabEndToEndTests`. The results are in `docs/THESIS_GUIDE.md` section 8.1.
+
 `scripts/seed_demo.py` loads these files and **simulates one year of remediation** of a programme that is working:
 - time to fix is drawn around a share of each priority's SLA, so about **80% of fixes meet the SLA** (shown as SLA compliance, 75–85%)
 - only a small share of findings is never fixed, so about **20% of active findings are overdue** (15–25%)

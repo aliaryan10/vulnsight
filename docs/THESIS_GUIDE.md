@@ -343,6 +343,45 @@ These are the numbers for the evaluation chapter, for the data as of **7 Decembe
 
 Overdue, "new in the last 30 days" and similar figures are measured against the current date in `TIMEZONE`. Viewed after 7 December 2026, open findings keep ageing, so the overdue share rises. Reseed with `--as-of` set to the day you take the screenshots if you need them to match that day. The other figures above (counts, MTTR, risk reduction, verification) do not change with the viewing date.
 
+### 8.1 Lab validation with real scans (`data/samples/real/`)
+
+The generated dataset demonstrates scale; the lab validates the pipeline against output from real tools. All three files in `data/samples/real/` are unedited exports from the isolated lab and are imported exactly as a user would import them.
+
+**Lab setup**
+
+| Item | Value |
+|---|---|
+| Network | VirtualBox host-only network `192.168.56.0/24` (no route to the internet or the campus network); listed in `LAB_SUBNETS`, so the target is always *Lab / Sandbox, Isolated* |
+| Target | One intentionally vulnerable Linux VM, `192.168.56.101` (Nmap OS guess Linux 2.6.9 – 2.6.33) |
+| Discovery | Nmap 7.99, `nmap -sV -O 192.168.56.101` (top 1,000 TCP ports): 23 open services in 15.7 s → `nmap_lab.xml` |
+| Assessment | Greenbone Community Edition (OpenVAS, GMP 22.7), scan config *Full and fast*, results with QoD ≥ 70, levels Critical/High/Medium/Low (Log excluded) |
+| Baseline | Task *CLP-Lab-Baseline*, 9 Dec 2026 06:17–07:30 UTC → `openvas_baseline.xml` |
+| Rescan | Same task re-run after remediation, 9 Dec 2026 08:46–10:05 UTC → `openvas_rescan.xml` |
+
+**Procedure**
+
+1. Import `nmap_lab.xml` (recorded as a *discovery* scan): one asset and its 23 services; the host is placed in the lab subnet as *Isolated*.
+2. Import `openvas_baseline.xml` with scan type **Baseline**: 59 findings.
+3. Remediate four services on the target and mark their findings **Fixed** in VulnSight: rexec (512/tcp), rsh (514/tcp), Telnet (23/tcp) and distccd (3632/tcp). The services were disabled on the target *(describe the exact commands you used here)*.
+4. Import `openvas_rescan.xml` with scan type **Rescan**.
+
+**Results**
+
+| | Baseline | Rescan |
+|---|---|---|
+| OpenVAS results (Critical / High / Medium / Low) | **59** (10 / 6 / 38 / 5) | **53** |
+| Findings marked Fixed before the rescan | – | 4 |
+| Verified fixed → Closed | – | **4** (rexec, rsh, Telnet, distcc RCE CVE-2004-2687) |
+| Still vulnerable → reopened | – | 0 |
+| Not re-detected – needs review | – | **2** |
+| Still open | 59 | 53 |
+
+The 53 rescan results are exactly the 59 baseline results minus the four remediated services and the two results described below, so every result is matched to its existing finding on *asset + vulnerability + port* and no duplicates are created.
+
+**Scanner false negatives.** Two findings that were *not* remediated were missing from the rescan: *Apache Tomcat AJP RCE (Ghostcat)* on 8009/tcp and *phpinfo() Output Reporting* on 80/tcp. Both services were still running, so these are false negatives of the rescan, not fixes. A naive "missing means fixed" rule would have closed two real vulnerabilities, one of them Critical. VulnSight only closes a missing finding if an analyst had marked it Fixed or Retest; an Open finding that disappears stays **Open** and is flagged **Not re-detected – needs review**, so an analyst confirms or rejects the closure (§4, RescanReviewTests). This lab result is the practical justification for that rule. Note also that distcc (3632/tcp) lies outside Nmap's top 1,000 ports and was found only by OpenVAS, which shows why discovery and assessment are both used.
+
+The whole sequence is an automated test (`LabEndToEndTests` in `tests/test_round3.py`), so the results above are checked on every test run. The files can also be downloaded from the Import Center (*Nmap discovery XML*, *OpenVAS baseline XML*, *OpenVAS rescan XML*) and imported by hand to reproduce the screenshots.
+
 ## 9. What to screenshot for each chapter
 
 | Thesis section | Code | UI |
@@ -370,13 +409,13 @@ How each functional requirement and each proposal objective is demonstrated in t
 
 | ID | Requirement | Shown in | Code |
 |---|---|---|---|
-| **FR1** | **Data collection & integration**: Import vulnerability findings and asset data from synthetic datasets and controlled tools. | Import Center (`/import/`)<br>Scan history: scheduled scans and lab scans (Lab scan badge) (`/import/`)<br>Nmap discovery sets exposure and links services (`/assets/`) | `core/importer.py, routes/imports.py` |
+| **FR1** | **Data collection & integration**: Import vulnerability findings and asset data from synthetic datasets and controlled tools. | Import Center (`/import/`)<br>Scan history: scheduled scans and lab scans (Lab scan badge) (`/import/`)<br>Real lab scans: Nmap, OpenVAS baseline and rescan (§8.1)<br>Nmap discovery sets exposure and links services (`/assets/`) | `core/importer.py, routes/imports.py` |
 | **FR2** | **Analysis & enrichment**: Enrich vulnerabilities with NVD, FIRST EPSS and CISA KEV; calculate CVSS v3.1. | Threat Intelligence (`/intel/`)<br>Vulnerability catalogue (`/vulnerabilities/`)<br>Add vulnerability (NVD lookup / CVSS builder) (`/vulnerabilities/new`) | `core/enrichment.py, core/cvss.py, routes/intel.py` |
 | **FR3** | **Risk-based prioritisation**: Score each finding with technical severity and contextual factors; assign priority and SLA. | Risk Model, calculator and methodology (`/risk-model`)<br>Findings ranked by risk (`/findings/?status=active`) | `core/risk_engine.py, core/methodology.py` |
 | **FR4** | **Asset & vulnerability management**: Manage assets with owner and business context, the vulnerability catalogue and findings. | Assets (`/assets/`)<br>Vulnerabilities (`/vulnerabilities/`)<br>Findings (`/findings/`) | `routes/assets.py, routes/vulnerabilities.py, routes/findings.py` |
 | **FR5** | **Remediation tracking**: Track findings from identification to closure with assignment, SLA and history. | Remediation board (`/remediation/`)<br>Overdue findings (`/findings/?overdue=1`) | `core/workflow.py, routes/remediation.py` |
 | **FR6** | **Dashboard & reporting**: Show risk levels, affected assets and remediation progress; produce reports. | Dashboard (`/`)<br>Reports & Evaluation (`/reports/`)<br>Executive summary (`/reports/executive`) | `core/analytics.py, routes/dashboard.py, routes/reports.py` |
-| **FR7** | **Verification & reassessment**: Reassess remediated findings by retest or rescan; measure before and after. | Reassessment (`/remediation/reassessment`)<br>Scan comparison (`/reports/compare`)<br>Evaluation metrics (Excel) (`/reports/metrics.xlsx`) | `core/workflow.py, core/importer.py, core/comparison.py` |
+| **FR7** | **Verification & reassessment**: Reassess remediated findings by retest or rescan; measure before and after. | Reassessment (`/remediation/reassessment`)<br>Scan comparison (`/reports/compare`)<br>Lab rescan: 4 verified fixed, 2 flagged for review (§8.1)<br>Evaluation metrics (Excel) (`/reports/metrics.xlsx`) | `core/workflow.py, core/importer.py, core/comparison.py` |
 
 **Proposal objectives**
 

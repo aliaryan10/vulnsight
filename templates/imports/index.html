@@ -63,7 +63,7 @@
         </ol>
         <div class="small-caps mb-2">Example files</div>
         <div class="d-flex flex-wrap gap-2">
-          {% for key, label, icon in [('findings', 'Findings CSV', 'filetype-csv'), ('assets', 'Assets CSV', 'filetype-csv'), ('rescan', 'Rescan sample', 'arrow-repeat'), ('nmap', 'Nmap XML', 'filetype-xml'), ('openvas', 'OpenVAS XML', 'filetype-xml')] %}
+          {% for key, label, icon in [('findings', 'Findings CSV', 'filetype-csv'), ('assets', 'Assets CSV', 'filetype-csv'), ('rescan', 'Rescan sample', 'arrow-repeat'), ('nmap', 'Nmap discovery XML', 'filetype-xml'), ('openvas', 'OpenVAS baseline XML', 'filetype-xml'), ('openvas-rescan', 'OpenVAS rescan XML', 'filetype-xml')] %}
           <a class="btn btn-ghost btn-sm" href="{{ url_for('imports.template', name=key) }}"><i class="bi bi-{{ icon }} me-1"></i>{{ label }}</a>{% endfor %}
         </div>
       </div></div>

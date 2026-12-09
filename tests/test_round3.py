@@ -175,7 +175,7 @@ class LabSubnetTests(unittest.TestCase):
                                        (ip,)).fetchone())
 
     def test_openvas_first(self):
-        with open(os.path.join(DATA, "samples", "openvas_lab_report.xml"), "rb") as fh:
+        with open(os.path.join(DATA, "samples", "real", "openvas_baseline.xml"), "rb") as fh:
             run_import(self.conn, "openvas.xml", fh.read(), "t", scan_type="baseline")
         self.assertEqual(self.host("192.168.56.101"), ("Lab / Sandbox", "Isolated"))
 
@@ -1031,3 +1031,79 @@ class SavedFilterTests(unittest.TestCase):
         conn = database.connect(self.app.config["DATABASE"])
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM saved_filters").fetchone()[0], LIMIT)
         conn.close()
+
+
+class LabEndToEndTests(unittest.TestCase):
+    """The real lab evidence, end to end: Nmap discovery -> OpenVAS baseline -> four services fixed
+    (rexec 512, rsh 514, telnet 23, distcc 3632) -> OpenVAS rescan."""
+    REAL = os.path.join(DATA, "samples", "real")
+    FIXED_PORTS = (23, 512, 514, 3632)
+
+    @classmethod
+    def setUpClass(cls):
+        from core.workflow import change_status
+        cls.app, cls.tmp = make_app()
+        cls.conn = database.connect(cls.app.config["DATABASE"])
+
+        def load(name, scan_type):
+            with open(os.path.join(cls.REAL, name), "rb") as fh:
+                return run_import(cls.conn, name, fh.read(), "analyst", scan_type=scan_type)
+        cls.discovery = load("nmap_lab.xml", "import")
+        cls.baseline = load("openvas_baseline.xml", "baseline")
+        cls.baseline_counts = dict(cls.conn.execute(
+            "SELECT v.severity, COUNT(*) FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id "
+            "GROUP BY v.severity").fetchall())
+        cls.fixed = [r[0] for r in cls.conn.execute(
+            f"SELECT id FROM findings WHERE port IN ({','.join('?' * len(cls.FIXED_PORTS))})", cls.FIXED_PORTS)]
+        for fid in cls.fixed:
+            change_status(cls.conn, fid, "Fixed", "analyst", "Service disabled on the lab target")
+        cls.rescan = load("openvas_rescan.xml", "rescan")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.conn.close()
+        cls.tmp.cleanup()
+
+    def finding(self, port, title_part):
+        return self.conn.execute("SELECT f.* FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id "
+                                 "WHERE f.port = ? AND v.title LIKE ?", (port, f"%{title_part}%")).fetchone()
+
+    def test_discovery_and_baseline(self):
+        self.assertEqual(self.discovery["source"], "Nmap")
+        self.assertEqual(self.discovery["services"], 23)
+        scans = self.conn.execute("SELECT scan_type, source FROM scans ORDER BY id").fetchall()
+        self.assertEqual([tuple(s) for s in scans],
+                         [("discovery", "Nmap"), ("baseline", "OpenVAS"), ("rescan", "OpenVAS")])
+        self.assertEqual(self.baseline["new"], 59)
+        self.assertEqual(self.baseline_counts, {"Critical": 10, "High": 6, "Medium": 38, "Low": 5})
+        a = self.conn.execute("SELECT environment, exposure FROM assets WHERE ip_address = '192.168.56.101'").fetchone()
+        self.assertEqual(tuple(a), ("Lab / Sandbox", "Isolated"))      # LAB_SUBNETS
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM assets").fetchone()[0], 1)
+
+    def test_rescan_outcomes(self):
+        self.assertEqual(len(self.fixed), 4)
+        self.assertEqual((self.rescan["total"], self.rescan["closed"], self.rescan["reopened"],
+                          self.rescan["needs_review"]), (53, 4, 0, 2))
+        for fid in self.fixed:                                   # the four remediated services
+            f = self.conn.execute("SELECT status FROM findings WHERE id = ?", (fid,)).fetchone()
+            self.assertEqual(f["status"], "Closed")
+        verified = self.conn.execute("SELECT COUNT(*) FROM reassessments WHERE result = 'Verified Fixed'").fetchone()[0]
+        self.assertEqual(verified, 4)
+        for port, title in ((8009, "Ghostcat"), (80, "phpinfo")):  # missed by the rescan, never fixed
+            f = self.finding(port, title)
+            self.assertEqual((f["status"], f["review_flag"]), ("Open", "Not re-detected"))
+        others = self.conn.execute("SELECT status, review_flag, COUNT(*) FROM findings WHERE id NOT IN "
+                                   f"({','.join(map(str, self.fixed))}) AND review_flag IS NULL "
+                                   "GROUP BY status, review_flag").fetchall()
+        self.assertEqual([tuple(r) for r in others], [("Open", None, 53)])
+
+    def test_pages_show_the_lab_results(self):
+        c = login(self.app, "analyst", "Analyst@123")
+        self.assertIn("Not re-detected", c.get("/findings/?review=1").text + c.get("/remediation/reassessment").text)
+        html = c.get("/import/").text
+        for text in ("nmap_lab.xml", "openvas_baseline.xml", "openvas_rescan.xml", "OpenVAS baseline XML"):
+            self.assertIn(text, html)
+        r = c.get("/import/template/openvas-rescan")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(b"CLP-Lab-Baseline", r.data)
+        r.close()

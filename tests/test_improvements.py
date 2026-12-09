@@ -148,8 +148,8 @@ class ScanLabelTests(unittest.TestCase):
         conn.execute("INSERT INTO scans (name, scan_type, source, imported_by, imported_at) "
                      "VALUES ('Monthly scan Test', 'scheduled', ?, 'generator', '2026-01-01 08:00:00')",
                      (SCAN_SOURCE,))
-        with open(os.path.join(DATA, "samples", "nmap_lab_discovery.xml"), "rb") as fh:
-            run_import(conn, "nmap_lab_discovery.xml", fh.read(), "t")
+        with open(os.path.join(DATA, "samples", "real", "nmap_lab.xml"), "rb") as fh:
+            run_import(conn, "nmap_lab.xml", fh.read(), "t")
         conn.commit()
         conn.close()
 
@@ -341,8 +341,8 @@ class NmapFeedTests(unittest.TestCase):
         run_import(self.conn, "d.xml", NMAP, "t")
         self.assertEqual(self.asset("lab-web-01")["exposure"], "Isolated")
         # the shipped lab sample: every live host is in the lab subnet
-        with open(os.path.join(DATA, "samples", "nmap_lab_discovery.xml"), "rb") as fh:
-            run_import(self.conn, "nmap_lab_discovery.xml", fh.read(), "t")
+        with open(os.path.join(DATA, "samples", "real", "nmap_lab.xml"), "rb") as fh:
+            run_import(self.conn, "nmap_lab.xml", fh.read(), "t")
         rows = self.conn.execute("SELECT DISTINCT exposure, environment FROM assets "
                                  "WHERE ip_address LIKE '192.168.56.%'").fetchall()
         self.assertEqual([tuple(r) for r in rows], [("Isolated", "Lab / Sandbox")])

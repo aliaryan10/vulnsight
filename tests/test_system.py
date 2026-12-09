@@ -185,17 +185,26 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual((stats["new"], stats["updated"]), (1, 1))
 
     def test_openvas_xml(self):
-        with open(os.path.join(DATA, "samples", "openvas_lab_report.xml"), encoding="utf-8") as fh:
+        """The real baseline scan of the lab target: 59 results above Log level, as in the scanner's own report."""
+        with open(os.path.join(DATA, "samples", "real", "openvas_baseline.xml"), encoding="utf-8") as fh:
             parsed = parse_openvas_xml(fh.read())
-        self.assertEqual(len(parsed["findings"]), 12)            # "Log" result skipped
+        self.assertEqual(len(parsed["findings"]), 59)
         f = parsed["findings"][0]
-        self.assertEqual((f["cve_id"], f["port"], f["ip_address"]), ("CVE-2021-41773", 443, "192.168.56.101"))
+        self.assertEqual((f["cve_id"], f["port"], f["ip_address"], f["cvss_score"]),
+                         ("CVE-1999-0618", 512, "192.168.56.101", 10.0))
+        from collections import Counter
+        from core.cvss import severity
+        self.assertEqual(Counter(severity(x["cvss_score"]) for x in parsed["findings"]),
+                         Counter(Critical=10, High=6, Medium=38, Low=5))
 
     def test_nmap_xml(self):
-        with open(os.path.join(DATA, "samples", "nmap_lab_discovery.xml"), encoding="utf-8") as fh:
+        with open(os.path.join(DATA, "samples", "real", "nmap_lab.xml"), encoding="utf-8") as fh:
             parsed = parse_nmap_xml(fh.read())
-        self.assertEqual(len(parsed["assets"]), 4)               # down host ignored
-        self.assertTrue(any(s["port"] == 445 for s in parsed["services"]))
+        self.assertEqual(len(parsed["assets"]), 1)
+        self.assertEqual(parsed["assets"][0]["ip_address"], "192.168.56.101")
+        ports = {s["port"] for s in parsed["services"]}
+        self.assertEqual(len(ports), 23)
+        self.assertTrue({21, 23, 512, 514, 8009} <= ports)     # distcc (3632) is outside Nmap's top 1000
 
     def test_xml_attack_blocked(self):
         evil = ('<?xml version="1.0"?><!DOCTYPE r [<!ENTITY x SYSTEM "file:///etc/passwd">]>'
