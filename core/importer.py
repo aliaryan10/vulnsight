@@ -25,6 +25,10 @@ Import modes
                         - active finding no longer reported -> Verified Fixed (Closed)
                         - remediated finding still reported  -> Still Vulnerable (reopened)
 
+Lab network
+  * any host whose address is in config LAB_SUBNETS, from any source (Nmap, Greenbone/OpenVAS, CSV,
+    JSON or the asset form), is always Environment = Lab / Sandbox and Exposure = Isolated
+
 Nmap discovery feeds prioritisation
   * exposure   - derived from the host's address and open ports (exposure_from_scan); Nmap
                  evidence can raise an asset's exposure but never lowers one an analyst set
@@ -124,7 +128,7 @@ def asset_values(data: dict, existing: dict | None = None) -> dict:
     """Validate and normalise asset fields (used by the importer and the asset form)."""
     e = existing or {}
     atype = _choice(data.get("asset_type"), ref.ASSET_TYPES, e.get("asset_type", "Virtual Machine"))
-    return {
+    values = {
         "hostname": _clean(data.get("hostname")) or e.get("hostname") or _clean(data.get("ip_address")) or "unknown-host",
         "ip_address": _clean(data.get("ip_address")) or e.get("ip_address"),
         "asset_type": atype,
@@ -146,6 +150,20 @@ def asset_values(data: dict, existing: dict | None = None) -> dict:
         "ctl_segmentation": _choice(data.get("ctl_segmentation"), ref.CONTROL_STATES, e.get("ctl_segmentation", "None")),
         "description": _clean(data.get("description")) or e.get("description"),
     }
+    return pin_lab(values)
+
+
+def is_lab_ip(ip) -> bool:
+    """True for an address inside config LAB_SUBNETS (the isolated lab network)."""
+    return _in_subnets(ip, _subnets("LAB_SUBNETS"))
+
+
+def pin_lab(values: dict) -> dict:
+    """Lab hosts are always Environment = Lab / Sandbox and Exposure = Isolated, whatever the
+    source file (Nmap, OpenVAS, CSV, JSON) or the form says."""
+    if is_lab_ip(values.get("ip_address")):
+        values["environment"], values["exposure"] = "Lab / Sandbox", "Isolated"
+    return values
 
 
 def upsert_asset(conn, data: dict, update_context: bool = True) -> tuple[int, bool]:
@@ -163,6 +181,9 @@ def upsert_asset(conn, data: dict, update_context: bool = True) -> tuple[int, bo
             vals = asset_values(data, dict(row))
             conn.execute(f"UPDATE assets SET {', '.join(f'{k} = ?' for k in vals)}, updated_at = ? WHERE id = ?",
                          (*vals.values(), now_iso(), row["id"]))
+        elif is_lab_ip(row["ip_address"] or ip) and (row["environment"], row["exposure"]) != ("Lab / Sandbox", "Isolated"):
+            conn.execute("UPDATE assets SET environment = 'Lab / Sandbox', exposure = 'Isolated', updated_at = ? "
+                         "WHERE id = ?", (now_iso(), row["id"]))
         return row["id"], False
     vals = asset_values(data)
     vals["asset_tag"] = tag or next_asset_tag(conn)

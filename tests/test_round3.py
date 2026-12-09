@@ -3,6 +3,7 @@ tests/test_round3.py - Tests for the third improvement round (run: python -m uni
 
 Groups
   ExportTests         every CSV / JSON export downloads completely (streamed from its own connection)
+  LabSubnetTests      LAB_SUBNETS applies to every import source and the asset form
   SortTests           every sortable header toggles asc / desc, shows an arrow, keeps the sort in the URL and pages
 """
 import csv
@@ -145,6 +146,74 @@ class SortTests(unittest.TestCase):
         with self.app.test_request_context("/?osort=a"):
             s = Sort({"a": ("x", "desc")}, "a", prefix="o", tiebreak="")
             self.assertEqual((s.param, s.sql), ("osort", "x DESC"))
+
+
+
+class LabSubnetTests(unittest.TestCase):
+    """A host in LAB_SUBNETS (192.168.56.0/24) is Lab / Sandbox + Isolated whatever brings it in."""
+
+    def setUp(self):
+        self.conn = database.connect(":memory:")
+        database.init_schema(self.conn)
+
+    def tearDown(self):
+        self.conn.close()
+
+    def host(self, ip):
+        return tuple(self.conn.execute("SELECT environment, exposure FROM assets WHERE ip_address = ?",
+                                       (ip,)).fetchone())
+
+    def test_openvas_first(self):
+        with open(os.path.join(DATA, "samples", "openvas_lab_report.xml"), "rb") as fh:
+            run_import(self.conn, "openvas.xml", fh.read(), "t", scan_type="baseline")
+        self.assertEqual(self.host("192.168.56.101"), ("Lab / Sandbox", "Isolated"))
+
+    def test_csv_findings_and_assets(self):
+        run_import(self.conn, "f.csv", b"hostname,ip_address,title,cvss_score\nlab,192.168.56.20,T,9.8\n", "t")
+        self.assertEqual(self.host("192.168.56.20"), ("Lab / Sandbox", "Isolated"))
+        # an asset CSV that claims Production / Internet-facing cannot lift a lab host out of the lab
+        run_import(self.conn, "a.csv", b"hostname,ip_address,environment,exposure,criticality\n"
+                                       b"lab,192.168.56.20,Production,Internet-facing,4\n", "t")
+        self.assertEqual(self.host("192.168.56.20"), ("Lab / Sandbox", "Isolated"))
+        # outside the lab the file is respected
+        run_import(self.conn, "a.csv", b"hostname,ip_address,environment,exposure,criticality\n"
+                                       b"web,10.5.0.9,Production,Internet-facing,4\n", "t")
+        self.assertEqual(self.host("10.5.0.9"), ("Production", "Internet-facing"))
+
+    def test_json(self):
+        body = json.dumps({"findings": [{"hostname": "j", "ip_address": "192.168.56.30", "title": "X",
+                                         "cvss_score": 5}]}).encode()
+        run_import(self.conn, "f.json", body, "t")
+        self.assertEqual(self.host("192.168.56.30"), ("Lab / Sandbox", "Isolated"))
+
+    def test_existing_production_asset_is_corrected_by_any_import(self):
+        self.conn.execute("INSERT INTO assets (asset_tag, hostname, ip_address, asset_type, device_class, environment, "
+                          "exposure) VALUES ('AST-00001', 'meta', '192.168.56.101', 'Server', 'Server', 'Production', "
+                          "'Internal')")
+        run_import(self.conn, "f.csv", b"ip_address,title,cvss_score\n192.168.56.101,T,7\n", "t")
+        self.assertEqual(self.host("192.168.56.101"), ("Lab / Sandbox", "Isolated"))
+
+    def test_rescored_with_lab_context(self):
+        run_import(self.conn, "f.csv", b"hostname,ip_address,title,cvss_score\nlab,192.168.56.20,T,9.8\n"
+                                       b"prod,10.0.0.20,T,9.8\n", "t")
+        lab, prod = [r[0] for r in self.conn.execute(
+            "SELECT f.risk_score FROM findings f JOIN assets a ON a.id = f.asset_id ORDER BY a.ip_address DESC")]
+        self.assertLess(lab, prod)
+
+    def test_asset_form(self):
+        app, tmp = make_app()
+        try:
+            c = login(app)
+            r = c.post("/assets/new", data={"csrf_token": csrf(c, "/assets/new"), "hostname": "lab-x",
+                                            "ip_address": "192.168.56.77", "environment": "Production",
+                                            "exposure": "Internet-facing", "asset_type": "Server"})
+            self.assertEqual(r.status_code, 302)
+            conn = database.connect(app.config["DATABASE"])
+            row = conn.execute("SELECT environment, exposure FROM assets WHERE hostname = 'lab-x'").fetchone()
+            self.assertEqual(tuple(row), ("Lab / Sandbox", "Isolated"))
+            conn.close()
+        finally:
+            tmp.cleanup()
 
 
 if __name__ == "__main__":

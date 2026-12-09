@@ -29,6 +29,7 @@
       <label class="form-label small mt-2" for="data_sensitivity">Data sensitivity</label>{{ opt('data_sensitivity', ref.DATA_SENSITIVITY|list) }}
       <label class="form-label small mt-2" for="environment">Environment</label>{{ opt('environment', ref.ENVIRONMENTS|list) }}
       <label class="form-label small mt-2" for="exposure">Exposure</label>{{ opt('exposure', ref.EXPOSURE_LEVELS|list) }}
+      <div class="form-text">Addresses in the lab network ({{ config.LAB_SUBNETS|join(', ') }}) are always Lab / Sandbox and Isolated.</div>
       <div class="row g-2 mt-1">
         {% for key, label in [('ctl_edr', 'EDR'), ('ctl_waf', 'WAF'), ('ctl_segmentation', 'Segmentation')] %}
         <div class="col-4"><label class="form-label small" for="{{ key }}">{{ label }}</label>{{ opt(key, ref.CONTROL_STATES) }}</div>{% endfor %}
