@@ -103,7 +103,8 @@ def build_filters(args):
     if args.get("kev") == "1":
         where.append("f.is_kev = 1")
     if args.get("overdue") == "1":
-        where.append("f.status != 'Closed' AND f.due_date < date('now') AND f.exception_id IS NULL")
+        # explicit active states let SQLite use idx_f_status (status, due_date); != 'Closed' would not
+        where.append("f.status IN ('Open', 'In Progress', 'Fixed', 'Retest') AND f.due_date < date('now') AND f.exception_id IS NULL")
     if args.get("gaps") == "1":
         where.append("f.gaps > 0")
     if args.get("rules") == "1":

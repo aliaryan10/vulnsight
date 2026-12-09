@@ -222,6 +222,7 @@ CREATE INDEX IF NOT EXISTS idx_f_status      ON findings(status, due_date);
 CREATE INDEX IF NOT EXISTS idx_f_status_closed ON findings(status, closed_at);
 CREATE INDEX IF NOT EXISTS idx_f_status_seen ON findings(status, first_seen);
 CREATE INDEX IF NOT EXISTS idx_f_priority    ON findings(priority);
+CREATE INDEX IF NOT EXISTS idx_f_unassigned  ON findings(status) WHERE assigned_to IS NULL;
 
 -- Full audit trail of the remediation workflow.
 CREATE TABLE IF NOT EXISTS remediation_history (
