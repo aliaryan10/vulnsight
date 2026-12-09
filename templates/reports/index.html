@@ -34,7 +34,7 @@
           <tr><th class="text-start">{{ ui.severity(sev) }}</th>
           {% for p, n in row.items() %}
             {% set pct = (100 * n / sp.max)|round|int %}
-            <td style="background: color-mix(in srgb, var(--series-1) {{ [pct * 0.85, 4 if n else 0]|max }}%, transparent); {{ 'color:#fff;' if pct > 55 }} {{ 'outline: 2px solid var(--text-3); outline-offset: -2px;' if band[sev] == p }}" title="{{ sev }} → {{ p }}: {{ n|num }}">{{ n|num }}</td>
+            <td style="background: color-mix(in srgb, var(--series-1) {{ [pct * 0.85, 4 if n else 0]|max }}%, transparent); {{ 'color:#fff;' if pct > 55 }} {{ 'outline: 2px solid var(--text-3); outline-offset: -2px;' if band[sev] == p }}" data-tip="CVSS {{ sev }} → {{ p }}: {{ n|num }} active findings{{ ' (same level)' if band[sev] == p }}">{{ n|num }}</td>
           {% endfor %}<td class="text-2">{{ row.values()|sum|num }}</td></tr>
         {% endfor %}
         </tbody></table></div>
@@ -76,7 +76,7 @@
     <div class="card-x h-100"><div class="card-head"><div><h2>{{ title }}</h2><p class="hint">Active findings · average score (P1 count)</p></div></div>
       <div class="card-body-x table-scroll" style="max-height:340px">
         {% set mx = dist[key]|map(attribute='avg_risk')|max %}
-        {% for r in dist[key] %}<div class="hbar"><span class="lbl" title="{{ r.label }}">{{ r.label }}</span><div class="trk"><div class="fil" style="width: {{ 100 * r.avg_risk / mx }}%"></div></div><span class="v">{{ r.avg_risk }} <span class="text-3 small fw-normal">({{ r.p1|num }})</span></span></div>{% endfor %}
+        {% for r in dist[key] %}<div class="hbar" data-tip="{{ r.label }}: average risk {{ r.avg_risk }} across {{ r.findings|num }} active findings ({{ r.p1|num }} P1)"><span class="lbl">{{ r.label }}</span><div class="trk"><div class="fil" style="width: {{ 100 * r.avg_risk / mx }}%"></div></div><span class="v">{{ r.avg_risk }} <span class="text-3 small fw-normal">({{ r.p1|num }})</span></span></div>{% endfor %}
       </div></div>
   </div>
   {% endfor %}

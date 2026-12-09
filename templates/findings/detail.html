@@ -24,7 +24,7 @@
         <a class="small" href="{{ url_for('admin.risk_model') }}">Model settings</a></div>
       <div class="card-body-x">
         <div class="d-flex flex-wrap gap-4 align-items-center mb-3">
-          <div class="score-ring ring-{{ f.priority }}" style="--v: {{ f.risk_score }}"><div class="inner"><div><div class="num">{{ '%.1f'|format(f.risk_score) }}</div><div class="of">/ 100</div></div></div></div>
+          <div class="score-ring ring-{{ f.priority }}" style="--v: {{ f.risk_score }}" data-tip="Risk score {{ '%.1f'|format(f.risk_score) }} / 100 · {{ f.priority }} {{ PRIORITY_LABELS[f.priority] }}"><div class="inner"><div><div class="num">{{ '%.1f'|format(f.risk_score) }}</div><div class="of">/ 100</div></div></div></div>
           <div>
             <div class="mb-2">{{ ui.priority(f.priority) }} {{ ui.status(f.status) }} {{ ui.kev(f.is_kev) }} {{ ui.review_badge(f.review_flag) }}</div>
             <div class="small text-2">CVSS alone says {{ ui.sev_from_cvss(v.cvss_score) }}. {% if f.status == 'Closed' %}Verified closed {{ f.closed_at|date }}.{% else %}Fix within <b>{{ model.sla[f.priority] }} days</b> (due {{ ui.due(f.due_date, f.status) }}).{% endif %}</div>
@@ -34,7 +34,7 @@
         {% for key, why, factor in explanation %}
           {% set pts = f['c_' ~ key] %}
           {% set mx = model.controls_cap if key == 'controls' else budget[key] %}
-          <div class="breakdown-row">
+          <div class="breakdown-row" data-tip="{{ components[loop.index0][1] }}: {{ '+' if pts > 0 }}{{ '%.1f'|format(pts) }} of {{ '-' if key == 'controls' }}{{ mx|round|int }} points{% if factor is not none %} (factor {{ '%.2f'|format(factor) }}){% endif %}">
             <div><div class="name">{{ components[loop.index0][1] }}</div><div class="why">{{ why }}</div></div>
             <div class="bd-track"><div class="bd-fill {{ 'neg' if pts < 0 }}" style="width: {{ [100, 100 * (pts|abs) / (mx or 1)]|min }}%"></div></div>
             <div class="bd-val">{{ '+' if pts > 0 }}{{ '%.1f'|format(pts) }} <span class="max">/ {{ '-' if key == 'controls' }}{{ mx|round|int }}</span>

@@ -58,7 +58,7 @@
       <div class="card-body-x table-scroll" style="max-height:320px">
         {% set mx = dist.owner_role|map(attribute='avg_risk')|max %}
         {% for r in dist.owner_role %}
-        <div class="hbar"><a class="lbl" href="{{ url_for('findings.index', owner_role=r.label, status='active') }}" title="{{ r.label }}">{{ r.label }}</a>
+        <div class="hbar" data-tip="{{ r.label }}: average risk {{ r.avg_risk }} across {{ r.findings|num }} active findings ({{ r.p1|num }} P1)"><a class="lbl" href="{{ url_for('findings.index', owner_role=r.label, status='active') }}">{{ r.label }}</a>
           <div class="trk"><div class="fil" style="width: {{ 100 * r.avg_risk / mx }}%"></div></div><span class="v">{{ r.avg_risk }}</span></div>
         {% endfor %}
       </div>
@@ -128,7 +128,7 @@
       <div class="card-body-x">
         {% set mx = dist.function|map(attribute='risk')|max %}
         {% for r in dist.function %}
-        <div class="hbar"><a class="lbl" href="{{ url_for('findings.index', function=r.label, status='active') }}">{{ r.label }}</a>
+        <div class="hbar" data-tip="{{ r.label }}: total risk {{ r.risk|num }} from {{ r.findings|num }} active findings (average {{ r.avg_risk }}, {{ r.p1|num }} P1)"><a class="lbl" href="{{ url_for('findings.index', function=r.label, status='active') }}">{{ r.label }}</a>
           <div class="trk"><div class="fil" style="width: {{ 100 * r.risk / mx }}%"></div></div><span class="v">{{ r.risk|num }}</span></div>
         {% endfor %}
       </div>

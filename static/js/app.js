@@ -161,7 +161,8 @@ const VS = (() => {
         { label: 'Verified fixed', data: monthly.map(m => m.fixed), backgroundColor: c.s3, ...barGap(), stack: 's' },
         { label: 'Still vulnerable', data: monthly.map(m => m.failed), backgroundColor: c.s2, ...barGap(), stack: 's' },
       ] },
-      options: { interaction: { mode: 'index', intersect: false }, scales: { x: { ...xAxis(), stacked: true }, y: { ...yAxis(), stacked: true } } },
+      options: { interaction: { mode: 'index', intersect: false }, scales: { x: { ...xAxis(), stacked: true }, y: { ...yAxis(), stacked: true } },
+        plugins: { tooltip: { callbacks: { footer: (items) => `Total: ${fmt(items.reduce((t, i) => t + i.parsed.y, 0))}` } } } },
     }));
   }
 
@@ -254,12 +255,13 @@ const VS = (() => {
       const ring = $('#calcRing');
       ring.className = `score-ring ring-${r.priority}`;
       ring.style.setProperty('--v', r.score);
+      ring.dataset.tip = `Risk score ${r.score.toFixed(1)} / 100 · ${r.priority} ${LABEL[r.priority]}`;
       $('#calcScore').textContent = r.score.toFixed(1);
       const pr = $('#calcPrio'); pr.className = `badge-x prio-${r.priority}`; pr.textContent = LABEL[r.priority];
       $('#calcBreakdown').innerHTML = Object.keys(names).map(k => {
         const v = r.components[k], max = k === 'controls' ? +form.dataset.cap : budget[k];
         const w = Math.min(100, 100 * Math.abs(v) / (max || 1));
-        return `<div class="breakdown-row"><div class="name">${names[k]}</div>
+        return `<div class="breakdown-row" data-tip="${names[k]}: ${v > 0 ? '+' : ''}${v.toFixed(1)} of ${k === 'controls' ? '-' : ''}${max.toFixed(0)} points"><div class="name">${names[k]}</div>
           <div class="bd-track"><div class="bd-fill ${v < 0 ? 'neg' : ''}" style="width:${w}%"></div></div>
           <div class="bd-val">${v > 0 ? '+' : ''}${v.toFixed(1)} <span class="max">/ ${k === 'controls' ? '-' : ''}${max.toFixed(0)}</span></div></div>`;
       }).join('') + `<div class="d-flex justify-content-between small mt-2"><span class="text-2">Score before guard-rails</span><b>${r.base.toFixed(1)}</b></div>`
@@ -348,6 +350,36 @@ const VS = (() => {
     setTimeout(() => el.remove(), 4000);
   }
 
+  // one hover/focus tooltip for every HTML bar, ring and heat-map cell carrying data-tip
+  function initTips() {
+    const tip = document.createElement('div');
+    tip.className = 'vs-tip'; tip.setAttribute('role', 'tooltip'); document.body.appendChild(tip);
+    let cur = null;
+    const place = (e) => {
+      const r = tip.getBoundingClientRect(), pad = 12;
+      let x = e.clientX + pad, y = e.clientY + pad;
+      if (x + r.width > innerWidth - 8) x = e.clientX - r.width - pad;
+      if (y + r.height > innerHeight - 8) y = e.clientY - r.height - pad;
+      tip.style.left = `${x}px`; tip.style.top = `${y}px`;
+    };
+    const show = (el, e) => {
+      cur = el; tip.textContent = el.dataset.tip; tip.classList.add('show');
+      if (e && e.clientX !== undefined) place(e);
+      else { const b = el.getBoundingClientRect(); place({ clientX: b.left, clientY: b.bottom }); }
+    };
+    const hide = () => { cur = null; tip.classList.remove('show'); };
+    const track = (e) => {
+      const el = e.target.closest && e.target.closest('[data-tip]');
+      if (!el) { if (cur) hide(); return; }
+      if (el !== cur || !tip.classList.contains('show')) show(el, e); else place(e);
+    };
+    document.addEventListener('mouseover', track);
+    document.addEventListener('mousemove', track);
+    document.addEventListener('focusin', (e) => { const el = e.target.closest('[data-tip]'); if (el) show(el); });
+    document.addEventListener('focusout', hide);
+    document.addEventListener('scroll', hide, true);
+  }
+
   function initGlobal() {
     document.addEventListener('keydown', (e) => {
       if (e.key === '/' && !e.target.closest('input, textarea, select')) { e.preventDefault(); $('#globalSearch')?.focus(); }
@@ -375,7 +407,7 @@ const VS = (() => {
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    initGlobal(); initTables(); initBoard(); initCalculator(); initDropzone(); initVulnForm();
+    initGlobal(); initTips(); initTables(); initBoard(); initCalculator(); initDropzone(); initVulnForm();
   });
 
   return { page, data, dashboard, reports, reassessment, toast };

@@ -402,3 +402,10 @@ body.sb-collapsed .side-link .count.warn { background: #fbbf24; }
   body { background: #fff; }
 }
 .freshness { align-self: center; white-space: nowrap; }
+/* hover details on HTML bars, rings and heat-map cells (matches the Chart.js tooltip) */
+.vs-tip { position: fixed; z-index: 1100; pointer-events: none; max-width: 320px; padding: 8px 10px; border-radius: 8px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow-lg);
+  font-size: 12px; line-height: 1.4; opacity: 0; transition: opacity .1s; }
+.vs-tip.show { opacity: 1; }
+[data-tip] { cursor: default; }
+.hbar[data-tip]:hover .fil, .breakdown-row[data-tip]:hover .bd-fill { filter: brightness(1.12); }

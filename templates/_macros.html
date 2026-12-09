@@ -82,7 +82,7 @@
 {%- endmacro %}
 
 {% macro risk(score, p) -%}
-  <div class="risk" title="Risk score {{ score }} / 100 ({{ p }})">
+  <div class="risk" data-tip="Risk score {{ '%.1f'|format(score) }} / 100 · {{ p }} {{ PRIORITY_LABELS[p] }}">
     <div class="risk-track"><div class="risk-fill fill-{{ p }}" style="width: {{ score }}%"></div></div>
     <span class="risk-val">{{ '%.1f'|format(score) }}</span>
   </div>

@@ -40,7 +40,7 @@
     <div class="card-x h-100"><div class="card-head"><div><h2>Exploitation tiers (CVEs)</h2><p class="hint">Active findings per tier.</p></div></div>
       <div class="card-body-x">
         {% set mx = cov.epss_tiers|map(attribute='findings')|map('default', 0)|max or 1 %}
-        {% for t in cov.epss_tiers %}<div class="hbar"><span class="lbl">{{ t.tier }} <span class="text-3">({{ t.cves }})</span></span><div class="trk"><div class="fil" style="width: {{ 100 * (t.findings or 0) / mx }}%"></div></div><span class="v">{{ (t.findings or 0)|num }}</span></div>{% endfor %}
+        {% for t in cov.epss_tiers %}<div class="hbar" data-tip="{{ t.tier }}: {{ (t.findings or 0)|num }} active findings on {{ t.cves|num }} CVEs"><span class="lbl">{{ t.tier }} <span class="text-3">({{ t.cves }})</span></span><div class="trk"><div class="fil" style="width: {{ 100 * (t.findings or 0) / mx }}%"></div></div><span class="v">{{ (t.findings or 0)|num }}</span></div>{% endfor %}
       </div></div>
   </div>
   <div class="col-xl-4">

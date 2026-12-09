@@ -35,7 +35,7 @@
     <div class="card-x mb-3"><div class="card-head"><h2>Asset factors</h2></div>
       <div class="card-body-x">
         {% for label, val, note in [('Business impact', factors.business, 'max(criticality, data) × environment'), ('Exposure', factors.exposure, asset.exposure), ('Access & targeting', factors.access, 'max(privilege, owner role)')] %}
-        <div class="hbar"><span class="lbl" title="{{ note }}">{{ label }}</span><div class="trk"><div class="fil" style="width: {{ 100 * val }}%"></div></div><span class="v">{{ '%.2f'|format(val) }}</span></div>
+        <div class="hbar" data-tip="{{ label }}: {{ '%.2f'|format(val) }} of 1.00 ({{ note }})"><span class="lbl">{{ label }}</span><div class="trk"><div class="fil" style="width: {{ 100 * val }}%"></div></div><span class="v">{{ '%.2f'|format(val) }}</span></div>
         {% endfor %}
         {% if factors.ded_base or factors.ded_web %}
         <div class="small text-3 mt-2">Verified controls remove {{ factors.ded_base|round(1) }} points{% if factors.ded_web %} (+{{ factors.ded_web|round(1) }} on web ports){% endif %}.</div>
