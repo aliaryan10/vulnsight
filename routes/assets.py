@@ -13,7 +13,7 @@ from core.database import bump_data_version, get_db, now_iso
 from core.importer import asset_values, next_asset_tag
 from core.risk_engine import asset_factors, rescore_asset
 from core.security import audit, login_required, role_required
-from routes import csv_response, paginate
+from routes import export_response, paginate
 
 bp = Blueprint("assets", __name__, url_prefix="/assets")
 
@@ -54,17 +54,19 @@ def index():
     return render_template("assets/list.html", assets=rows, pager=pager, filters=request.args, sites=sites)
 
 
-@bp.route("/export.csv")
+@bp.route("/export.<fmt>")
 @login_required
-def export():
+def export(fmt):
     where, params = asset_filters(request.args)
     cols = ["asset_tag", "hostname", "ip_address", "asset_type", "device_class", "operating_system", "site",
             "owner_name", "owner_role", "privilege_level", "business_function", "environment", "criticality",
             "data_sensitivity", "exposure", "ctl_edr", "ctl_waf", "ctl_segmentation", "open_findings",
             "p1_findings", "risk_total", "max_risk"]
-    audit("EXPORT", "assets as csv")
-    return csv_response("assets.csv", cols, get_db().execute(
-        f"SELECT {', '.join(cols)} FROM assets {where} ORDER BY {SORTS['risk']}", params))
+    if fmt not in ("csv", "json"):
+        abort(404)
+    audit("EXPORT", f"assets as {fmt}")
+    return export_response(fmt, "assets", cols,
+                           f"SELECT {', '.join(cols)} FROM assets {where} ORDER BY {SORTS['risk']}", params)
 
 
 @bp.route("/<int:asset_id>")

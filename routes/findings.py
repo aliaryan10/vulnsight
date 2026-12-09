@@ -1,8 +1,7 @@
 """routes/findings.py - FR4 Vulnerability management (list, search, filter, detail, update)."""
-import json
 import re
 
-from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
 from core import reference as ref
 from core.cvss import explain as explain_vector
@@ -10,7 +9,7 @@ from core.database import get_db
 from core.risk_engine import COMPONENTS, RULE_TEXT, asset_factors, load_model, vuln_factors
 from core.security import audit, login_required, role_required
 from core.workflow import STATUSES, WorkflowError, allowed_next, assign, change_status, touch
-from routes import csv_response, paginate
+from routes import export_response, paginate
 
 bp = Blueprint("findings", __name__, url_prefix="/findings")
 
@@ -145,19 +144,10 @@ def export(fmt):
             "environment", "exposure", "vuln_ref", "title", "cwe", "cvss_score", "in_kev", "epss", "risk_score",
             "priority", "pts_severity", "pts_business", "pts_exposure", "pts_exploit", "pts_access", "pts_controls",
             "rules", "status", "assigned_to", "due_date", "first_seen", "fixed_at", "closed_at"]
-    cur = get_db().execute(sql, params)
+    if fmt not in ("csv", "json"):
+        abort(404)
     audit("EXPORT", f"findings as {fmt} ({request.query_string.decode()[:200]})")
-    if fmt == "csv":
-        return csv_response("findings.csv", cols, cur)
-    if fmt == "json":
-        def gen():
-            yield "["
-            for i, r in enumerate(cur):
-                yield ("," if i else "") + json.dumps(dict(zip(cols, r)))
-            yield "]"
-        return Response(gen(), mimetype="application/json",
-                        headers={"Content-Disposition": "attachment; filename=findings.json"})
-    abort(404)
+    return export_response(fmt, "findings", cols, sql, params)
 
 
 @bp.route("/<int:finding_id>")

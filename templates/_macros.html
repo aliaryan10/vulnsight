@@ -122,4 +122,16 @@
   <div class="empty"><i class="bi bi-{{ icon }}"></i>{{ text }}</div>
 {%- endmacro %}
 
+{# CSV / JSON download of the current list; endpoint takes fmt and the page's filters. #}
+{% macro export_menu(endpoint) -%}
+  {% set qs = request.query_string.decode() %}
+  <div class="dropdown">
+    <button class="btn btn-ghost btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown"><i class="bi bi-download me-1"></i>Export</button>
+    <ul class="dropdown-menu dropdown-menu-end">
+      <li><a class="dropdown-item" href="{{ url_for(endpoint, fmt='csv') }}{{ '?' ~ qs if qs }}"><i class="bi bi-filetype-csv me-2"></i>CSV (current filters)</a></li>
+      <li><a class="dropdown-item" href="{{ url_for(endpoint, fmt='json') }}{{ '?' ~ qs if qs }}"><i class="bi bi-filetype-json me-2"></i>JSON (current filters)</a></li>
+    </ul>
+  </div>
+{%- endmacro %}
+
 {% macro csrf() -%}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{%- endmacro %}

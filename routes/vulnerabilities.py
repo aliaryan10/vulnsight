@@ -17,7 +17,7 @@ from core.database import bump_data_version, get_db, now_iso
 from core.enrichment import apply_nvd, enrich_nvd, lookup_cve, refresh_epss
 from core.risk_engine import rescore_vulnerability, vuln_factors
 from core.security import audit, login_required, role_required
-from routes import csv_response, paginate
+from routes import export_response, paginate
 
 bp = Blueprint("vulns", __name__, url_prefix="/vulnerabilities")
 CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,}$")
@@ -73,15 +73,18 @@ def index():
                            counts=counts, maturities=list(ref.EXPLOIT_MATURITY))
 
 
-@bp.route("/export.csv")
+@bp.route("/export.<fmt>")
 @login_required
-def export():
+def export(fmt):
     where, params = vuln_filters(request.args)
     cols = ["vuln_ref", "source", "cve_id", "title", "technology", "product", "cwe", "cvss_score", "cvss_vector",
             "severity", "epss", "epss_percentile", "in_kev", "kev_date_added", "exploit_maturity", "intel_status",
             "published", "open_findings", "affected_assets"]
-    return csv_response("vulnerabilities.csv", cols, get_db().execute(
-        f"SELECT {', '.join(cols)} FROM vulnerabilities {where} ORDER BY {SORTS['findings']}", params))
+    if fmt not in ("csv", "json"):
+        abort(404)
+    audit("EXPORT", f"vulnerabilities as {fmt}")
+    return export_response(fmt, "vulnerabilities", cols,
+                           f"SELECT {', '.join(cols)} FROM vulnerabilities {where} ORDER BY {SORTS['findings']}", params)
 
 
 @bp.route("/<int:vuln_id>")
