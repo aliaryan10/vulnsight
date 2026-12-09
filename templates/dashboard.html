@@ -3,6 +3,7 @@
 {% block title %}Dashboard{% endblock %}
 {% block content %}
 {% call ui.page_head('Security overview', 'Contextual risk across ' ~ '{:,}'.format(kpi.assets) ~ ' assets and ' ~ '{:,}'.format(kpi.total) ~ ' findings. Priorities combine CVSS with business impact, exposure, exploitation and who uses each device.') %}
+  {{ ui.freshness('kpis') }}
   <a class="btn btn-ghost btn-sm" href="{{ url_for('reports.executive') }}"><i class="bi bi-file-earmark-text me-1"></i>Executive summary</a>
   <a class="btn btn-primary btn-sm" href="{{ url_for('findings.index', priority='P1', status='active') }}"><i class="bi bi-lightning-charge me-1"></i>Work on P1 findings</a>
 {% endcall %}

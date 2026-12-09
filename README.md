@@ -15,7 +15,7 @@ improvement can be measured before and after.
 | # | Requirement | What the system does | Main code |
 |---|---|---|---|
 | FR1 | Data collection & integration | Import CSV (findings or assets), JSON, **Greenbone/OpenVAS XML** and **Nmap XML**; auto-detects the format; matches assets and vulnerabilities; every import is a recorded scan. Generated scans have source **Scheduled scan** (no badge); real imports show **Lab scan**. **Nmap discovery** sets each host's last-scanned/last-discovered date, derives its exposure from its address and open ports, links open ports to the asset's findings and rescores them | `core/importer.py`, `routes/imports.py` |
-| FR2 | Analysis & enrichment | **NVD API 2.0** (description, CVSS vector, CWE, vendor/product), **FIRST EPSS** (exploitation probability) and **CISA KEV**, each online with an offline fallback; CVSS v3.1 calculator | `core/enrichment.py`, `core/cvss.py`, `routes/intel.py` |
+| FR2 | Analysis & enrichment | **NVD API 2.0** (description, CVSS vector, CWE, vendor/product), **FIRST EPSS** (exploitation probability) and **CISA KEV**, each online with an offline fallback; refreshes run as background jobs and the page shows the last update; CVSS v3.1 calculator | `core/enrichment.py`, `core/cvss.py`, `routes/intel.py` |
 | FR3 | Risk-based prioritisation | Six-component model plus guard-rails gives a score from 0 to 100, a priority from P1 to P4, an SLA due date, a full explanation and evidence gaps. Admins can tune it, and a live calculator shows the effect. A **Methodology & references** section justifies every weight and rule (CVSS v3.1, FIRST EPSS, CISA KEV, BOD 22-01, CISA SSVC, NIST SP 800-40 Rev. 4) | `core/risk_engine.py`, `core/methodology.py`, `routes/admin.py` |
 | FR4 | Asset & vulnerability management | 10,000 assets with owner and business context; a 5,000-entry **vulnerability catalogue** with an intelligence view and **Add Vulnerability** (NVD lookup or CVSS builder); findings list with exact-ID search, filters, sorting, bulk actions and CSV/JSON export | `routes/assets.py`, `routes/vulnerabilities.py`, `routes/findings.py` |
 | FR5 | Remediation tracking | Workflow Open → In Progress → Fixed → Retest → Closed, a drag-and-drop **Kanban board**, team assignment, SLA and overdue tracking, team workload and full history | `core/workflow.py`, `routes/remediation.py` |
@@ -37,7 +37,7 @@ improvement can be measured before and after.
 | Layer | Technology |
 |---|---|
 | Backend | Python 3.12, Flask 3.1 (blueprints) |
-| Database | SQLite (WAL mode, indexed for 500,000 findings, cached analytics) |
+| Database | SQLite (WAL mode, indexed for 500,000 findings, cached analytics refreshed in the background) |
 | Frontend | HTML, CSS (light theme by default, with an optional dark theme; solid navy sidebar), Bootstrap 5.3, Bootstrap Icons, Chart.js 4.4, system fonts, all served locally |
 | Data sources | Synthetic dataset generator, NVD API 2.0, FIRST EPSS API, CISA KEV JSON, Greenbone/OpenVAS, Nmap |
 | Export | CSV, JSON and Excel (`xlsxwriter`) |
@@ -132,6 +132,7 @@ core/
   reference.py         reference lists: asset types, owner roles, functions, factors
   importer.py          CSV / JSON / OpenVAS / Nmap import, rescan verification (FR1, FR7)
   enrichment.py        NVD, EPSS, CISA KEV clients with offline fallback (FR2)
+  jobs.py              background jobs for the feed refreshes
   workflow.py          remediation state machine and verification (FR5, FR7)
   analytics.py         KPIs, distributions, evaluation metrics (FR6), cached
   metrics_export.py    evaluation metrics as CSV / XLSX

@@ -5,6 +5,7 @@ Groups
   ExportTests         every CSV / JSON export downloads completely (streamed from its own connection)
   LabSubnetTests      LAB_SUBNETS applies to every import source and the asset form
   RescanReviewTests   rescan outcomes: verified fixed / still vulnerable / not re-detected - needs review
+  PerformanceTests    no page calls a live feed, feed refreshes run as background jobs, stale-while-revalidate cache
   SortTests           every sortable header toggles asc / desc, shows an arrow, keeps the sort in the URL and pages
 """
 import csv
@@ -322,6 +323,88 @@ class RescanReviewTests(unittest.TestCase):
         r = v.post(f"/remediation/{self.fid('CVE-1-D')}/review", data={"csrf_token": csrf(v), "action": "close"})
         self.assertIn(r.status_code, (302, 403))
         self.assertEqual(self.state("CVE-1-D"), ("Open", "Not re-detected"))
+
+
+
+class PerformanceTests(unittest.TestCase):
+    def setUp(self):
+        self.app, self.tmp = make_app()
+        seed_small(self.app, hosts=5, per_host=5)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_no_page_calls_a_live_feed(self):
+        from unittest import mock
+
+        def boom(*a, **k):
+            raise AssertionError("a page load called a live feed")
+        c = login(self.app)
+        skip = ("export", "static", "logout", "metrics", "lookup", "status", ".csv")
+        urls = [r.rule for r in self.app.url_map.iter_rules()
+                if "GET" in r.methods and not r.arguments and not any(x in r.rule for x in skip)]
+        urls += ["/findings/1", "/assets/1", "/vulnerabilities/1", "/remediation/reassessment?tab=log"]
+        with mock.patch("core.enrichment._fetch_json", boom), mock.patch("urllib.request.urlopen", boom):
+            for url in urls:
+                self.assertIn(c.get(url).status_code, (200, 302), url)
+
+    def test_feed_refresh_is_a_background_job(self):
+        c = login(self.app)
+        r = c.post("/intel/sync-kev", data={"csrf_token": csrf(c, "/intel/"), "offline": "1"})
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("started in the background", c.get("/intel/").text)
+        st = c.get("/intel/status").get_json()
+        self.assertEqual(st["kev"]["state"], "done")
+        self.assertFalse(st["kev"]["running"])
+        self.assertIn("known-exploited", st["kev"]["message"])
+        self.assertIn("Last run", c.get("/intel/").text)
+        # a job that is already running is not started twice
+        conn = database.connect(self.app.config["DATABASE"])
+        from core import jobs
+        conn.execute("INSERT OR REPLACE INTO settings VALUES ('job_epss_state', 'running')")
+        conn.execute("INSERT OR REPLACE INTO settings VALUES ('job_epss_started', ?)", (database.now_iso(),))
+        conn.commit()
+        self.assertTrue(jobs.status(conn, "epss")["running"])
+        c.post("/intel/sync-epss", data={"csrf_token": csrf(c, "/intel/"), "offline": "1"})
+        self.assertIn("already running", c.get("/intel/").text)
+        conn.close()
+
+    def test_viewer_cannot_start_jobs(self):
+        v = login(self.app, "viewer", "Viewer@123")
+        r = v.post("/intel/sync-kev", data={"csrf_token": csrf(v, "/intel/"), "offline": "1"})
+        self.assertIn(r.status_code, (302, 403))
+        conn = database.connect(self.app.config["DATABASE"])
+        from core import jobs
+        self.assertNotIn("state", jobs.status(conn, "kev"))
+        conn.close()
+
+    def test_stale_figures_are_served_while_refreshing(self):
+        calls = []
+
+        def compute(conn):
+            calls.append(1)
+            return {"n": len(calls)}
+        self.app.config["TESTING"] = False
+        try:
+            with self.app.test_request_context("/"):
+                self.assertEqual(database.cached("t", compute), {"n": 1})            # cold: computed now
+                self.assertEqual(database.cached("t", compute), {"n": 1})            # cached
+                database.bump_data_version()
+                database.get_db().commit()
+                self.assertEqual(database.cached("t", compute), {"n": 1})            # stale, refresh queued
+                database._refresh_pool.submit(lambda: None).result(timeout=10)       # wait for the worker
+                self.assertEqual(database.cached("t", compute), {"n": 2})
+                at, refreshing = database.cache_time("t")
+                self.assertTrue(at)
+                self.assertFalse(refreshing)
+                self.assertEqual(database.cached("u", compute, stale_ok=False), {"n": 3})
+        finally:
+            self.app.config["TESTING"] = True
+
+    def test_dashboard_shows_when_figures_were_computed(self):
+        c = login(self.app)
+        self.assertIn("Figures as of", c.get("/").text)
+        self.assertIn("Figures as of", c.get("/reports/").text)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,9 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Reassessment{% endblock %}
 {% block content %}
-{{ ui.page_head('Verification & reassessment', 'A fix only counts once it is verified, by a manual retest or by the next scan. Failed fixes are reopened automatically. Open findings a rescan did not report wait for an analyst to review them.') }}
+{% call ui.page_head('Verification & reassessment', 'A fix only counts once it is verified, by a manual retest or by the next scan. Failed fixes are reopened automatically. Open findings a rescan did not report wait for an analyst to review them.') %}
+  {{ ui.freshness('reassessment') }}
+{% endcall %}
 
 <div class="row g-3 mb-3">
   <div class="col-6 col-xl">{{ ui.kpi('Awaiting verification', qpager.total|num, 'hourglass-split', 'Findings marked Fixed or Retest', 'warning', url_for('remediation.reassessment', tab='queue')) }}</div>

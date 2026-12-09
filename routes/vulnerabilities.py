@@ -11,10 +11,10 @@ import re
 
 from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 
-from core import reference as ref
+from core import jobs, reference as ref
 from core.cvss import LABELS as CVSS_LABELS, base_score, explain, severity
 from core.database import bump_data_version, get_db, now_iso
-from core.enrichment import apply_nvd, enrich_nvd, lookup_cve, refresh_epss
+from core.enrichment import apply_nvd, enrich_nvd, lookup_cve
 from core.risk_engine import rescore_vulnerability, vuln_factors
 from core.security import audit, login_required, role_required
 from routes import Sort, export_response, paginate
@@ -168,7 +168,7 @@ def create():
             elif conn.execute("SELECT 1 FROM vulnerabilities WHERE cve_id = ?", (cve,)).fetchone():
                 errors["cve_id"] = "This CVE is already in the catalogue."
             else:
-                rec, src = lookup_cve(cve, current_app.config)
+                rec, src = lookup_cve(cve, current_app.config, online=False)   # snapshot now, live NVD later
                 cur = conn.execute(
                     """INSERT INTO vulnerabilities (vuln_ref, source, cve_id, title, description, solution, technology,
                               default_port, service, exploit_maturity, intel_status, created_at)
@@ -179,14 +179,16 @@ def create():
                 vid = cur.lastrowid
                 if rec:
                     apply_nvd(conn, vid, rec, src)
-                    if rec.get("epss") is None:
-                        refresh_epss(conn, current_app.config)
                 rescore_vulnerability(conn, vid)
                 bump_data_version(conn)
                 conn.commit()
                 audit("VULN_CREATE", f"{cve} ({src or 'not found - pending'})")
-                flash(f"{cve} added" + (f" and enriched from {src}." if rec else ". It stays 'Pending' until NVD can be reached."),
-                      "success" if rec else "warning")
+                app = current_app._get_current_object()
+                jobs.start(app, f"vuln{vid}", lambda c: enrich_nvd(c, app.config, [vid], online=True),
+                           lambda st: f"{st['live']} live, {st['offline']} from the snapshot, {st['not_found']} not found")
+                found = f" with the {src} record" if rec else ""
+                flash(f"{cve} added{found}. A live NVD refresh runs in the background; "
+                      "reload the page in a moment to see it.", "success" if rec else "info")
                 return redirect(url_for("vulns.detail", vuln_id=vid))
         else:
             if len(form["title"]) < 8:

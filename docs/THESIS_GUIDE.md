@@ -166,7 +166,9 @@ Key design decisions:
 * **The `c_*` columns** store the points each component contributed, so the interface can explain *why* a finding is P1.
 * **Cached factors** (`f_*` on assets and vulnerabilities) allow all 500,000 findings to be rescored in about 9 seconds when the model changes.
 * **`remediation_history` and `reassessments`** are append-only trails. They provide MTTR, SLA compliance and the before/after evidence.
-* **`analytics_cache`** stores dashboard aggregates keyed by a data version, which is bumped on every change, so the pages stay fast at 500,000 rows.
+* **`analytics_cache`** stores dashboard aggregates keyed by a data version, which is bumped on every change, so the pages stay fast at 500,000 rows. After a change the last figures are served at once and recomputed in the background (stale-while-revalidate); the cache is warmed at start-up and each page shows *Figures as of …*. Every page loads in under 100 ms on the full dataset, cold or warm.
+* **No page waits on the internet.** NVD, EPSS and KEV refreshes are started on demand from Threat Intelligence and run as background jobs (`core/jobs.py`); the page shows the job's state and the time of the last update. Adding a CVE uses the offline snapshot at once and queues the live NVD lookup.
+* **Pagination before joins.** Long lists such as the 499,000-row reassessment log page their own table first and join only the rows shown; ascending indexes serve both sort directions.
 
 ## 3. Contextual risk model (`core/risk_engine.py`)
 

@@ -43,6 +43,9 @@ def create_app(config_object=Config, **overrides) -> Flask:
     register_template_helpers(app)
     register_error_handlers(app)
     register_cli(app)
+    if not app.config.get("TESTING") and app.config.get("CACHE_BACKGROUND", True):
+        from core import analytics
+        database.warm_cache(app, analytics.CACHED)    # no first visitor waits for the analytics
     return app
 
 
@@ -77,6 +80,7 @@ def register_template_helpers(app: Flask) -> None:
             "now": timeutil.local_now(),
             "TZ_LABEL": timeutil.tz_label(),
             "overlap_text": overlap_text,
+            "cache_time": database.cache_time,
             "nav_counts": nav_counts() if g.get("user") else {},
         }
 

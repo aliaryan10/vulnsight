@@ -326,3 +326,8 @@ def _intel(conn) -> dict:
 
 def intel_coverage(conn) -> dict:
     return cached("intel", _intel, conn)
+
+
+# warmed in the background at start-up (database.warm_cache)
+CACHED = (kpis, distributions, severity_priority, ranking_comparison, trend, before_after, reassessment_stats,
+          intel_coverage)

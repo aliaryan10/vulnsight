@@ -3,6 +3,7 @@
 {% block title %}Reports & Evaluation{% endblock %}
 {% block content %}
 {% call ui.page_head('Reports & evaluation', 'Contextual risk compared with CVSS-only prioritisation, and how remediation reduces risk.') %}
+  {{ ui.freshness('ranking') }}
   <div class="btn-group btn-group-sm" role="group" aria-label="Export evaluation metrics">
     <a class="btn btn-ghost" href="{{ url_for('reports.metrics', fmt='csv') }}"><i class="bi bi-filetype-csv me-1"></i>Metrics CSV</a>
     <a class="btn btn-ghost" href="{{ url_for('reports.metrics', fmt='xlsx') }}"><i class="bi bi-file-earmark-excel me-1"></i>Metrics Excel</a></div>

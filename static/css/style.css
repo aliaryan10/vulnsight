@@ -401,3 +401,4 @@ body.sb-collapsed .side-link .count.warn { background: #fbbf24; }
   .card-x, .kpi { box-shadow: none; break-inside: avoid; }
   body { background: #fff; }
 }
+.freshness { align-self: center; white-space: nowrap; }

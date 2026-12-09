@@ -1,9 +1,11 @@
 """routes/remediation.py - FR5 Remediation tracking and FR7 Verification / Reassessment."""
+from datetime import date
+
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
 from core import analytics
 from core import reference as ref
-from core.database import get_db
+from core.database import cached, get_db
 from core.security import audit, login_required, role_required
 from core.workflow import (ALLOWED_TRANSITIONS, STATUSES, WorkflowError, change_status, resolve_review,
                            verify_finding)
@@ -49,8 +51,10 @@ def board():
     conn = get_db()
     where, params = board_filters(request.args)
     extra = (" AND " + " AND ".join(where)) if where else ""
-    counts = dict(conn.execute(f"SELECT status, COUNT(*) FROM findings f WHERE 1 = 1{extra} GROUP BY status",
-                               params).fetchall())
+    today = date.today().isoformat()          # overdue depends on the date, so the cache key carries it
+    counts = dict(cached(f"board-counts:{today}:{extra}:{params}", lambda c: c.execute(
+        f"SELECT status, COUNT(*) FROM findings f WHERE 1 = 1{extra} GROUP BY status", params).fetchall(), conn,
+        stale_ok=False))
     card_sort = Sort(CARD_SORTS, "risk", tiebreak="f.id", prefix="c")
     overdue_sort = Sort(OVERDUE_SORTS, "risk", tiebreak="f.id", prefix="o")
     workload_sort = Sort(WORKLOAD_SORTS, "p1", tiebreak="team", prefix="w")
@@ -72,10 +76,12 @@ def board():
              FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id JOIN assets a ON a.id = f.asset_id
             WHERE f.status IN ('Open', 'In Progress', 'Fixed', 'Retest') AND f.priority IN ('P1', 'P2') AND f.due_date < date('now')
             ORDER BY {overdue_sort.sql} LIMIT 10""").fetchall()
-    workload = conn.execute(
-        f"""SELECT COALESCE(assigned_to, 'Unassigned') AS team, COUNT(*) AS open,
+    workload = cached(f"board-workload:{today}", lambda c: [dict(r) for r in c.execute(
+        """SELECT COALESCE(assigned_to, 'Unassigned') AS team, COUNT(*) AS open,
                   SUM(priority = 'P1') AS p1, SUM(due_date < date('now')) AS overdue
-             FROM findings WHERE status IN ('Open', 'In Progress', 'Fixed', 'Retest') GROUP BY team ORDER BY {workload_sort.sql}""").fetchall()
+             FROM findings WHERE status IN ('Open', 'In Progress', 'Fixed', 'Retest') GROUP BY team""")], conn)
+    workload.sort(key=lambda r: r["team"], reverse=workload_sort.dir == "desc")       # tie-break
+    workload.sort(key=lambda r: r[workload_sort.key], reverse=workload_sort.dir == "desc")
     return render_template("remediation/board.html", columns=columns, overdue=overdue, workload=workload,
                            kpi=analytics.kpis(conn), filters=request.args, transitions=ALLOWED_TRANSITIONS,
                            teams=ref.REMEDIATION_TEAMS, functions=ref.BUSINESS_FUNCTIONS, limit=BOARD_LIMIT,
@@ -121,12 +127,16 @@ def reassessment():
         "SELECT COUNT(*) FROM findings WHERE status IN ('Fixed', 'Retest')", [], 15)
     result = request.args.get("result", "")
     cond = "WHERE r.result = ?" if result in ("Verified Fixed", "Still Vulnerable") else ""
-    log, lpager = paginate(
-        conn, f"""SELECT r.*, v.title, v.vuln_ref, a.hostname, s.name AS scan_name FROM reassessments r
-                    JOIN findings f ON f.id = r.finding_id JOIN vulnerabilities v ON v.id = f.vuln_id
-                    JOIN assets a ON a.id = f.asset_id LEFT JOIN scans s ON s.id = r.scan_id
-                    {cond} ORDER BY {lsort.sql}""",
-        f"SELECT COUNT(*) FROM reassessments r {cond}", [result] if cond else [], 15)
+    # page the 500k-row log on its own table first, then join only the rows shown
+    ids, lpager = paginate(conn, f"SELECT r.id FROM reassessments r {cond} ORDER BY {lsort.sql}",
+                           f"SELECT COUNT(*) FROM reassessments r {cond}", [result] if cond else [], 15)
+    ids = [r[0] for r in ids]
+    by_id = {r["id"]: r for r in conn.execute(
+        f"""SELECT r.*, v.title, v.vuln_ref, a.hostname, s.name AS scan_name FROM reassessments r
+              JOIN findings f ON f.id = r.finding_id JOIN vulnerabilities v ON v.id = f.vuln_id
+              JOIN assets a ON a.id = f.asset_id LEFT JOIN scans s ON s.id = r.scan_id
+             WHERE r.id IN ({",".join("?" * len(ids)) or "NULL"})""", ids)}
+    log = [by_id[i] for i in ids if i in by_id]
     return render_template("remediation/reassessment.html", queue=queue, qpager=qpager, log=log, lpager=lpager,
                            stats=analytics.reassessment_stats(conn), ba=analytics.before_after(conn),
                            tab=tab, filters=request.args, qsort=qsort, lsort=lsort, rsort=rsort,

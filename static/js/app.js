@@ -365,6 +365,13 @@ const VS = (() => {
     if (window.bootstrap) $$('.side-link').forEach(el => new bootstrap.Tooltip(el, { trigger: 'hover',
       title: () => document.body.classList.contains('sb-collapsed') ? el.getAttribute('title') || el.textContent.trim() : '' }));
     setTimeout(() => $$('.flash-stack .alert-success, .flash-stack .alert-info').forEach(a => a.remove()), 7000);
+    // background feed refreshes: poll until they finish, then reload to show the result
+    if ($('.job-state[data-running]')) {
+      const poll = () => fetch('/intel/status', { headers: { Accept: 'application/json' } })
+        .then(r => r.json()).then(s => Object.values(s).some(j => j.running) ? setTimeout(poll, 4000) : location.reload())
+        .catch(() => setTimeout(poll, 8000));
+      setTimeout(poll, 4000);
+    }
   }
 
   document.addEventListener('DOMContentLoaded', () => {

@@ -6,17 +6,19 @@
 
 <div class="row g-3 mb-3">
   {% set feed_cards = [
-    ('CISA KEV', 'fire', feeds.kev_last_sync, (feeds.kev_source or 'not synced') ~ (' · ' ~ feeds.kev_catalog_size ~ ' entries' if feeds.kev_catalog_size else ''), 'intel.kev', 'Sync KEV'),
-    ('FIRST EPSS', 'graph-up', feeds.epss_last_sync, feeds.epss_source or 'not synced', 'intel.epss', 'Refresh EPSS'),
-    ('NVD CVE API 2.0', 'database-check', feeds.nvd_last_sync, (cov.vulns.enriched|num) ~ ' CVEs enriched · ' ~ ('API key set' if has_key else 'no API key (slower rate limit)'), 'intel.nvd', 'Enrich pending CVEs')] %}
-  {% for name, icon, last, note, endpoint, btn in feed_cards %}
+    ('CISA KEV', 'fire', feeds.kev_last_sync, (feeds.kev_source or 'not synced') ~ (' · ' ~ feeds.kev_catalog_size ~ ' entries' if feeds.kev_catalog_size else ''), 'intel.kev', 'Sync KEV', 'kev'),
+    ('FIRST EPSS', 'graph-up', feeds.epss_last_sync, feeds.epss_source or 'not synced', 'intel.epss', 'Refresh EPSS', 'epss'),
+    ('NVD CVE API 2.0', 'database-check', feeds.nvd_last_sync, (cov.vulns.enriched|num) ~ ' CVEs enriched · ' ~ ('API key set' if has_key else 'no API key (slower rate limit)'), 'intel.nvd', 'Enrich pending CVEs', 'nvd')] %}
+  {% for name, icon, last, note, endpoint, btn, key in feed_cards %}{% set j = job[key] %}
   <div class="col-lg-4"><div class="card-x card-body-x h-100 d-flex flex-column">
     <div class="d-flex align-items-center gap-2 mb-1"><i class="bi bi-{{ icon }} fs-5" style="color:var(--accent)"></i><b>{{ name }}</b></div>
     <div class="small text-2">Last sync: {{ last|datetime if last else 'never' }}</div>
-    <div class="small text-3 mb-3">{{ note }}</div>
-    {% if can('analyst') %}<form method="post" action="{{ url_for(endpoint) }}" class="mt-auto d-flex gap-2" data-busy="Contacting feed…">{{ ui.csrf() }}
-      <button class="btn btn-primary btn-sm"><i class="bi bi-arrow-repeat me-1"></i>{{ btn }}</button>
-      <button class="btn btn-ghost btn-sm" name="offline" value="1" title="Use the bundled snapshot instead of the internet">Offline snapshot</button></form>{% endif %}
+    <div class="small text-3 {{ 'mb-2' if j.state else 'mb-3' }}">{{ note }}</div>
+    {% if j.running %}<div class="small mb-3 job-state" data-job="{{ key }}" data-running="1"><span class="spinner-border spinner-border-sm me-1" role="status"></span>Refreshing in the background since {{ j.started|datetime }}…</div>
+    {% elif j.state %}<div class="small mb-3 job-state text-{{ 'danger' if j.state == 'failed' else '2' }}" data-job="{{ key }}"><i class="bi bi-{{ 'x-circle' if j.state == 'failed' else 'check2-circle' }} me-1"></i>Last run {{ j.finished|datetime if j.finished else '' }}: {{ j.message }}</div>{% endif %}
+    {% if can('analyst') %}<form method="post" action="{{ url_for(endpoint) }}" class="mt-auto d-flex gap-2">{{ ui.csrf() }}
+      <button class="btn btn-primary btn-sm" {{ 'disabled' if j.running }}><i class="bi bi-arrow-repeat me-1"></i>{{ btn }}</button>
+      <button class="btn btn-ghost btn-sm" name="offline" value="1" {{ 'disabled' if j.running }} title="Use the bundled snapshot instead of the internet">Offline snapshot</button></form>{% endif %}
   </div></div>
   {% endfor %}
 </div>

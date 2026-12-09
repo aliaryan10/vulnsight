@@ -205,7 +205,8 @@ CREATE TABLE IF NOT EXISTS findings (
     review_since  TEXT,
     UNIQUE (asset_id, vuln_id, port)                -- de-duplication
 );
-CREATE INDEX IF NOT EXISTS idx_f_status_risk ON findings(status, risk_score DESC);
+DROP INDEX IF EXISTS idx_f_status_risk;          -- was DESC: unusable for 'risk DESC, id DESC'
+CREATE INDEX IF NOT EXISTS idx_f_status_score ON findings(status, risk_score);
 -- ascending indexes serve both sort directions (read backwards for DESC, id tie-break included)
 DROP INDEX IF EXISTS idx_f_risk;
 CREATE INDEX IF NOT EXISTS idx_f_risk_score  ON findings(risk_score);
@@ -249,6 +250,7 @@ CREATE TABLE IF NOT EXISTS reassessments (
 );
 CREATE INDEX IF NOT EXISTS idx_reassess_finding ON reassessments(finding_id);
 CREATE INDEX IF NOT EXISTS idx_reassess_date    ON reassessments(performed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_reassess_result  ON reassessments(result, performed_at);
 
 -- Key/value settings (risk-model budgets, priority bands, SLA days, sync times).
 CREATE TABLE IF NOT EXISTS settings (

@@ -9,9 +9,11 @@ injection).
 import json
 import os
 import sqlite3
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-from flask import current_app, g
+from flask import current_app, g, has_app_context
 
 SCHEMA_FILE = os.path.join(os.path.dirname(__file__), "schema.sql")
 
@@ -83,7 +85,7 @@ def _analyze_new_indexes(conn: sqlite3.Connection) -> None:
     if not conn.execute("SELECT 1 FROM findings LIMIT 1").fetchone():
         return
     missing = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index' "
-                                          "AND tbl_name = 'findings' AND sql IS NOT NULL") if r[0] not in have]
+                                          "AND tbl_name IN ('findings', 'reassessments') AND sql IS NOT NULL") if r[0] not in have]
     if missing:
         conn.commit()
         conn.execute("ANALYZE")
@@ -171,18 +173,92 @@ def bump_data_version(conn=None) -> None:
                  "DO UPDATE SET value = CAST(value AS INTEGER) + 1")
 
 
-def cached(key: str, compute, conn=None):
-    """Return compute(conn) from the cache if the data has not changed since."""
+_refresh_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cache-refresh")
+_refreshing: set = set()
+_refresh_lock = threading.Lock()
+_worker = threading.local()
+
+
+def _store(conn, key, version, value):
+    conn.execute("INSERT OR REPLACE INTO analytics_cache (key, version, payload) VALUES (?, ?, ?)",
+                 (key, version, json.dumps(value, default=_jsonable)))
+    conn.commit()
+
+
+def _background_refresh_allowed() -> bool:
+    return (has_app_context() and not getattr(_worker, "active", False)
+            and not current_app.config.get("TESTING") and current_app.config.get("CACHE_BACKGROUND", True))
+
+
+def _refresh_later(key: str, compute) -> None:
+    """Recompute one cache entry in the background (one worker, each key queued once)."""
+    with _refresh_lock:
+        if key in _refreshing:
+            return
+        _refreshing.add(key)
+    app = current_app._get_current_object()
+
+    def run():
+        _worker.active = True
+        conn = connect(app.config["DATABASE"])
+        try:
+            with app.app_context():
+                version = data_version(conn)          # read first: a change during compute stays stale
+                _store(conn, key, version, compute(conn))
+        except Exception:                             # noqa: BLE001 - the stale figures stay in place
+            app.logger.exception("cache refresh %s failed", key)
+        finally:
+            conn.close()
+            _worker.active = False
+            with _refresh_lock:
+                _refreshing.discard(key)
+    _refresh_pool.submit(run)
+
+
+def cached(key: str, compute, conn=None, stale_ok: bool = True):
+    """Return compute(conn) from the cache if the data has not changed since.
+
+    After a change (status update, import, ...) the heavy analytics take seconds to recompute
+    on 500,000 findings. With stale_ok the last figures are returned at once and the entry is
+    recomputed in the background, so no page waits; the page shows when its figures were
+    computed (cache_time). Under TESTING everything is computed synchronously."""
     conn = conn or get_db()
     version = data_version(conn)
     row = conn.execute("SELECT version, payload FROM analytics_cache WHERE key = ?", (key,)).fetchone()
     if row and row["version"] == version:
         return json.loads(row["payload"])
+    if row and stale_ok and _background_refresh_allowed():
+        _refresh_later(key, compute)
+        return json.loads(row["payload"])
     value = compute(conn)
-    conn.execute("INSERT OR REPLACE INTO analytics_cache (key, version, payload) VALUES (?, ?, ?)",
-                 (key, version, json.dumps(value, default=_jsonable)))
-    conn.commit()
+    _store(conn, key, version, value)
     return json.loads(json.dumps(value, default=_jsonable))
+
+
+def cache_time(key: str, conn=None):
+    """When the cached entry was last computed (UTC), and whether a newer one is on its way."""
+    conn = conn or get_db()
+    row = conn.execute("SELECT version, created_at FROM analytics_cache WHERE key = ?", (key,)).fetchone()
+    if not row:
+        return None, False
+    return row["created_at"], row["version"] != data_version(conn)
+
+
+def warm_cache(app, functions) -> None:
+    """Fill missing or stale analytics in the background (called at start-up)."""
+    def run():
+        _worker.active = True
+        conn = connect(app.config["DATABASE"])
+        try:
+            with app.app_context():
+                for fn in functions:
+                    fn(conn)
+        except Exception:                             # noqa: BLE001
+            app.logger.exception("cache warm-up failed")
+        finally:
+            conn.close()
+            _worker.active = False
+    _refresh_pool.submit(run)
 
 
 def _jsonable(o):

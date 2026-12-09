@@ -11,6 +11,11 @@
   </div>
 {%- endmacro %}
 
+{% macro freshness(key) -%}
+  {%- set at, refreshing = cache_time(key) -%}
+  {%- if at %}<span class="freshness small text-3" title="Charts and totals are computed in the background and cached until the data changes."><i class="bi bi-clock-history me-1"></i>Figures as of {{ at|datetime }}{% if refreshing %} · <span class="text-2">updating…</span>{% endif %}</span>{% endif -%}
+{%- endmacro %}
+
 {% macro priority(p) -%}
   <span class="badge-x prio-{{ p }}" title="Contextual risk priority">{{ p }} · {{ PRIORITY_LABELS[p] }}</span>
 {%- endmacro %}
