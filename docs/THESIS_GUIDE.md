@@ -265,7 +265,11 @@ A rescan of an asset has three outcomes for that asset's active findings:
 | any active status | yes | **Still vulnerable**: a Fixed/Retest finding is reopened |
 | Open or In Progress | no | **Not re-detected – needs review**: stays open, flagged with the rescan as evidence |
 
-The third case matters because a scanner can miss a vulnerability that is still there (a false negative). An analyst reviews the flagged findings on the Reassessment page (*Needs review* tab) and either confirms closure or keeps the finding open. A later scan that reports the finding again clears the flag.
+The third case matters because a scanner can miss a vulnerability that is still there (a false negative). An analyst reviews the flagged findings on the Reassessment page (*Needs review* tab) and either confirms closure or keeps the finding open. A later scan that reports the finding again clears the flag. The lab rescan in §8.1 produced exactly this case.
+
+**Risk acceptance (`core/exceptions.py`).** When a finding cannot be fixed within its SLA, an analyst requests a time-limited risk acceptance: a reason (at least 20 characters), an optional compensating control, an expiry date at most 365 days ahead and optionally a named approver. An administrator *other than the requester* approves or rejects it (segregation of duties). While approved, the finding keeps its status and risk score and stays visible (badge *Accepted to …*, filter *Risk accepted*), but it is not counted as overdue. On the expiry date the acceptance ends automatically and the finding is reopened with a due date of that day, so it returns to the queue. Administrators can revoke an acceptance early. Every step is written to `remediation_history` and the audit log; the *Risk acceptance* page lists pending requests, acceptances in force and history. Accepted risk is an overlay (`findings.exception_id`, `exception_until`) rather than a new status, so the five-state workflow above is unchanged.
+
+**Collaboration.** Analysts can comment on a finding (hand-over notes, change-ticket numbers); authors and administrators can delete comments, and both actions are audited. Every user can save the current filters of the Findings, Assets and Vulnerabilities lists under a name (up to 20 per list).
 
 ## 5. Dataset (`scripts/generate_dataset.py`, `scripts/seed_demo.py`)
 
@@ -292,7 +296,9 @@ The seeding script simulates a year of remediation of a programme that is workin
 | Threat | Control | Where |
 |---|---|---|
 | Password theft | Salted hashes (Werkzeug), password policy | `security.py: hash_password, password_problems` |
-| Brute force | Lock-out after 5 failures for 5 minutes | `security.py: authenticate` |
+| Brute force | Lock-out after 5 failures for 5 minutes, stored in the database (survives restarts); admins can unlock | `security.py: authenticate, record_failure` |
+| Stolen password | Optional TOTP two-factor sign-in (RFC 6238, ±1 step, a code cannot be reused), QR code generated offline, ten hashed single-use recovery codes; admins see 2FA status and can reset it | `core/totp.py, core/qr.py, routes/auth.py: two_factor, routes/profile.py` |
+| Unattended session | Signed out after 30 minutes without activity (`IDLE_TIMEOUT_MINUTES`) and after 8 hours | `security.py: load_current_user` |
 | Unauthorised sign-up | Self-registration creates a **pending** viewer; an admin must approve it | `routes/auth.py: register`, `routes/admin.py: user_action` |
 | Privilege abuse | RBAC decorators `@role_required('analyst')` | `security.py: role_required` |
 | CSRF | Per-session token on every POST (also on the Kanban AJAX call) | `security.py` |
@@ -301,11 +307,11 @@ The seeding script simulates a year of remediation of a programme that is workin
 | XXE / XML bombs | `defusedxml` | `core/importer.py` |
 | Malicious uploads | Extension whitelist, `secure_filename`, 16 MB limit | `routes/imports.py` |
 | CSV/formula injection | `=+-@` cells prefixed on export | `routes/__init__.py: safe_cell` |
-| Accountability | Audit log of logins, imports, changes, exports, model changes | `security.py: audit` |
+| Accountability | Audit log of logins, imports, changes, exports, data export, risk acceptance decisions, comments, model changes | `security.py: audit` |
 
 ## 7. Testing (`tests/test_system.py`)
 
-Run with `python -m unittest -v`. All **69 tests** pass (38 in `tests/test_system.py`, 31 in `tests/test_improvements.py`).
+Run with `python -m unittest -v`. All **135 tests** pass (38 in `tests/test_system.py`, 31 in `tests/test_improvements.py`, 66 in `tests/test_round3.py`).
 
 | Group | Examples | Requirement |
 |---|---|---|
@@ -327,6 +333,14 @@ Run with `python -m unittest -v`. All **69 tests** pass (38 in `tests/test_syste
 | MethodologyTests (2) | weights match the engine; page and guide cite all six sources | FR3 |
 | ScanComparisonTests (2) | fixed / still open / new, risk before and after, CSV | FR7 |
 | MetricsExportTests (2) | evaluation metrics as CSV and as a five-sheet Excel workbook | FR6, FR7 |
+| ExportTests (6), DataExportTests (1) | every list export streams all filtered rows; admin data ZIP | FR4, FR6 |
+| SortTests (6), FilterTests (4) | every sortable column toggles; Apply / Reset keep the sort | FR4 |
+| LabSubnetTests (6) | lab subnet applies to every import source | FR1 |
+| PerformanceTests (5) | no live feed call on any page; background jobs; cached analytics | NFR |
+| SearchSyntaxTests (7), PrefixTests (2) | field search, grouped global search, VSA- references | FR4 |
+| ProfileTests (3), TwoFactorTests (5), AccountSecurityTests (2), PolishTests (1) | profile, TOTP enrol / sign-in / recovery codes, lock-out, idle timeout | Security |
+| RiskAcceptanceTests (6), CommentTests (1), SavedFilterTests (2) | request validation, approval pauses the SLA, segregation of duties, expiry reopens; comments; saved filters | FR5, FR4 |
+| **LabEndToEndTests (3)** | **real Nmap → OpenVAS baseline → 4 fixed → rescan: 4 verified fixed, Ghostcat and phpinfo flagged, 53 open** | FR1, FR7 |
 
 ## 8. Evaluation (Reports & Evaluation page)
 
@@ -413,7 +427,7 @@ How each functional requirement and each proposal objective is demonstrated in t
 | **FR2** | **Analysis & enrichment**: Enrich vulnerabilities with NVD, FIRST EPSS and CISA KEV; calculate CVSS v3.1. | Threat Intelligence (`/intel/`)<br>Vulnerability catalogue (`/vulnerabilities/`)<br>Add vulnerability (NVD lookup / CVSS builder) (`/vulnerabilities/new`) | `core/enrichment.py, core/cvss.py, routes/intel.py` |
 | **FR3** | **Risk-based prioritisation**: Score each finding with technical severity and contextual factors; assign priority and SLA. | Risk Model, calculator and methodology (`/risk-model`)<br>Findings ranked by risk (`/findings/?status=active`) | `core/risk_engine.py, core/methodology.py` |
 | **FR4** | **Asset & vulnerability management**: Manage assets with owner and business context, the vulnerability catalogue and findings. | Assets (`/assets/`)<br>Vulnerabilities (`/vulnerabilities/`)<br>Findings (`/findings/`) | `routes/assets.py, routes/vulnerabilities.py, routes/findings.py` |
-| **FR5** | **Remediation tracking**: Track findings from identification to closure with assignment, SLA and history. | Remediation board (`/remediation/`)<br>Overdue findings (`/findings/?overdue=1`) | `core/workflow.py, routes/remediation.py` |
+| **FR5** | **Remediation tracking**: Track findings from identification to closure with assignment, SLA and history. | Remediation board (`/remediation/`)<br>Overdue findings (`/findings/?overdue=1`)<br>Risk acceptance (`/remediation/exceptions`) | `core/workflow.py, routes/remediation.py` |
 | **FR6** | **Dashboard & reporting**: Show risk levels, affected assets and remediation progress; produce reports. | Dashboard (`/`)<br>Reports & Evaluation (`/reports/`)<br>Executive summary (`/reports/executive`) | `core/analytics.py, routes/dashboard.py, routes/reports.py` |
 | **FR7** | **Verification & reassessment**: Reassess remediated findings by retest or rescan; measure before and after. | Reassessment (`/remediation/reassessment`)<br>Scan comparison (`/reports/compare`)<br>Lab rescan: 4 verified fixed, 2 flagged for review (§8.1)<br>Evaluation metrics (Excel) (`/reports/metrics.xlsx`) | `core/workflow.py, core/importer.py, core/comparison.py` |
 
