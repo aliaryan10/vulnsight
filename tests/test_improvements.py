@@ -219,11 +219,11 @@ class UiWordingTests(unittest.TestCase):
             conn = sqlite3.connect(path)
             conn.executescript(old_schema)
             conn.execute("INSERT INTO vulnerabilities (vuln_ref, source, title, cvss_score) "
-                         "VALUES ('SYN-X', 'Synthetic', 't', 5)")
+                         "VALUES ('VSA-X', 'Synthetic', 't', 5)")
             conn.commit()
             database.init_schema(conn)
             self.assertEqual(conn.execute("SELECT source FROM vulnerabilities").fetchone()[0], "Non-CVE")
-            conn.execute("INSERT INTO vulnerabilities (vuln_ref, source, title, cvss_score) VALUES ('SYN-Y', 'Non-CVE', 't', 5)")
+            conn.execute("INSERT INTO vulnerabilities (vuln_ref, source, title, cvss_score) VALUES ('VSA-Y', 'Non-CVE', 't', 5)")
             self.assertIn("idx_vuln_kev", {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")})
             conn.close()
 

@@ -628,10 +628,10 @@ def gen_vulnerabilities(rng, today) -> list[dict]:
     # Mix real and synthetic entries together (as in a real catalogue)
     allv = vulns + synthetic
     rng.shuffle(allv)
-    syn_n = 0
+    vsa_n = 0
     for v in sorted((v for v in allv if v["source"] == "Non-CVE"), key=lambda v: v["published"]):
-        syn_n += 1
-        v["vuln_ref"] = f"SYN-{v['published'][:4]}-{syn_n:05d}"
+        vsa_n += 1
+        v["vuln_ref"] = f"VSA-{v['published'][:4]}-{vsa_n:05d}"
     return allv
 
 

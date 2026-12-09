@@ -70,6 +70,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
         if column not in cols:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ctype}")
     _rename_synthetic_source(conn)
+    _rename_non_cve_prefix(conn)
     # created here, not in schema.sql, because the column may only just have been added
     conn.execute("CREATE INDEX IF NOT EXISTS idx_f_review ON findings(review_flag) WHERE review_flag IS NOT NULL")
     _analyze_new_indexes(conn)
@@ -89,6 +90,16 @@ def _analyze_new_indexes(conn: sqlite3.Connection) -> None:
     if missing:
         conn.commit()
         conn.execute("ANALYZE")
+
+
+def _rename_non_cve_prefix(conn: sqlite3.Connection) -> None:
+    """Non-CVE references were numbered SYN-YYYY-NNNNN; they are now VSA-YYYY-NNNNN (VulnSight
+    Advisory). Renamed in place once; the cached analytics are invalidated so no old reference shows."""
+    cur = conn.execute("UPDATE vulnerabilities SET vuln_ref = 'VSA-' || substr(vuln_ref, 5) WHERE vuln_ref LIKE 'SYN-%'")
+    if cur.rowcount:
+        conn.execute("DELETE FROM analytics_cache")
+        bump_data_version(conn)
+        conn.commit()
 
 
 def _rename_synthetic_source(conn: sqlite3.Connection) -> None:

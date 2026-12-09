@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS services (
 -- and vulnerabilities without a CVE (source Non-CVE).
 CREATE TABLE IF NOT EXISTS vulnerabilities (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
-    vuln_ref         TEXT    NOT NULL UNIQUE,         -- CVE-2026-12345 or SYN-2026-00001 (no CVE)
+    vuln_ref         TEXT    NOT NULL UNIQUE,         -- CVE-2026-12345 or VSA-2026-00001 (no CVE)
     source           TEXT    NOT NULL DEFAULT 'Non-CVE' CHECK (source IN ('NVD', 'Non-CVE', 'Scanner')),
     cve_id           TEXT    UNIQUE,                  -- only for real CVEs
     title            TEXT    NOT NULL,
