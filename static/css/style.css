@@ -205,7 +205,8 @@ a.kpi:hover { text-decoration: none; border-color: var(--border-strong); box-sha
 .table-x tbody tr:last-child td { border-bottom: 0; }
 .table-x tbody tr[data-href] { cursor: pointer; }
 .table-x tbody tr:hover td { background: var(--surface-2); }
-.table-x .title-cell { max-width: 420px; }
+/* the title column takes what the other columns leave and truncates, so tables fit their card */
+.table-x .title-cell { max-width: 0; width: 42%; min-width: 160px; }
 .table-x .title-cell .t { font-weight: 500; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .table-x .title-cell .s { font-size: 12px; color: var(--text-3); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .table-x.compact td, .table-x.compact th { padding: 7px 12px; }
@@ -492,3 +493,12 @@ body.sb-collapsed .side-link .count.warn { background: #fbbf24; }
 .my-work-stats a.warn b { color: var(--warning-text); }
 .my-work-stats a.crit b { color: var(--critical-text); }
 .my-work-stats a:hover span { color: var(--accent); }
+
+/* 1366-px class screens: slightly tighter tables so every column stays visible */
+@media (max-width: 1499.98px) {
+  .table-x th, .table-x td { padding-left: 10px; padding-right: 10px; }
+  .table-x.compact th, .table-x.compact td { padding-left: 8px; padding-right: 8px; }
+  .risk { min-width: 92px; } .risk-track { min-width: 40px; }
+}
+.table-x .asset-cell { max-width: 200px; }
+@media (max-width: 1499.98px) { .table-x .asset-cell { max-width: 150px; } }

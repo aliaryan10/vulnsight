@@ -30,7 +30,7 @@
     <tbody>
     {% for e in rows %}
       <tr>
-        <td class="title-cell" style="max-width:300px"><a class="t" href="{{ url_for('findings.detail', finding_id=e.finding_id) }}#exception">{{ e.title }}</a><span class="s mono">{{ e.finding_id|fref }} · {{ e.vuln_ref }} · {{ e.hostname }}</span></td>
+        <td class="title-cell"><a class="t" href="{{ url_for('findings.detail', finding_id=e.finding_id) }}#exception">{{ e.title }}</a><span class="s mono">{{ e.finding_id|fref }} · {{ e.vuln_ref }} · {{ e.hostname }}</span></td>
         <td>{{ ui.risk(e.risk_score, e.priority) }}</td>
         <td class="small" style="min-width:280px;max-width:420px">{{ e.reason }}{% if e.compensating %}<div class="text-3"><i class="bi bi-shield-check me-1"></i>{{ e.compensating }}</div>{% endif %}</td>
         <td class="small">{{ e.requested_by }}<div class="text-3">{{ e.requested_at|datetime }}</div>{% if e.approver and tab == 'pending' %}<div class="text-3">for {{ e.approver }}</div>{% endif %}</td>

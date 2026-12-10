@@ -85,7 +85,7 @@
                 {% if f.rules %}<span class="badge-x rule-badge" title="Guard-rail rule applied">{{ f.rules }}</span>{% endif %}
                 {{ ui.review_badge(f.review_flag) }}
                 {% if f.gaps %}<span class="badge-x gap-badge" title="{{ f.gaps }} evidence gap(s)"><i class="bi bi-question-circle"></i>{{ f.gaps }}</span>{% endif %}</span></td>
-            <td class="small"><div class="fw-semibold">{{ f.hostname }}</div><div class="text-3">{{ f.owner_role }} · {{ f.exposure }}</div></td>
+            <td class="small asset-cell"><div class="fw-semibold text-truncate">{{ f.hostname }}</div><div class="text-3 text-truncate" title="{{ f.owner_role }} · {{ f.exposure }}">{{ f.owner_role }} · {{ f.exposure }}</div></td>
             <td>{{ ui.sev_from_cvss(f.cvss_score) }}</td>
             <td>{{ ui.risk(f.risk_score, f.priority) }}</td>
             <td>{{ ui.priority(f.priority) }}</td>
