@@ -495,8 +495,8 @@ class SearchSyntaxTests(unittest.TestCase):
         self.assertEqual(q.terms, [("priority", "P1"), ("status", "open"), ("owner", "Finance & Accounting"),
                                    ("asset", "AST-1")])
         self.assertEqual(q.text, "apache http://x")
-        q = search.parse("priority:P1 os:linux", search.FINDINGS)
-        self.assertEqual(q.ignored, ["os:linux"])
+        q = search.parse("priority:P1 edr:verified", search.FINDINGS)      # an asset-page field
+        self.assertEqual(q.ignored, ["edr:verified"])
         q = search.parse("priority:P9")
         search.conditions(q, "findings")
         self.assertTrue(q.errors)
@@ -527,9 +527,10 @@ class SearchSyntaxTests(unittest.TestCase):
         self.assertIn("priority: " + prio, html)                              # the result note
 
     def test_bad_value_and_foreign_field(self):
-        found, html = self.rows("/findings/?q=priority:P9")
-        self.assertEqual(found, set())
-        self.assertIn("Priority must be P1, P2, P3 or P4", html)
+        # a value that cannot be understood is ignored (never widens or empties the result) and explained
+        found, html = self.rows("/findings/?q=priority:P9 cve:CVE-2020-1938")
+        self.assertEqual(found, {"Apache Tomcat AJP Ghostcat"})
+        self.assertIn("Ignored priority:P9 — priority accepts p1, p2, p3, p4", html)
         found, html = self.rows("/assets/?q=priority:P1")
         self.assertIn("Not a field on this page", html)
 
@@ -559,9 +560,9 @@ class SearchSyntaxTests(unittest.TestCase):
 
     def test_help_menu_lists_page_fields(self):
         html = self.c.get("/assets/").text
-        self.assertIn('data-insert="os:"', html)
-        self.assertNotIn('data-insert="priority:"', html.split('class="search-field')[1].split("</div>\n  </div>")[0])
-        self.assertIn('data-insert="priority:"', self.c.get("/findings/").text)
+        self.assertIn('data-insert="os:windows"', html)
+        self.assertNotIn('data-insert="priority:', html.split('class="search-field')[1].split("</div>\n  </div>")[0])
+        self.assertIn('data-insert="priority:p1"', self.c.get("/findings/").text)
 
 
 class PrefixTests(unittest.TestCase):

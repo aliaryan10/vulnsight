@@ -169,10 +169,10 @@
     <button class="search-help-btn" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Search fields" aria-label="Search fields"><i class="bi bi-question-circle"></i></button>
     <div class="dropdown-menu dropdown-menu-{{ align }} search-help-menu">
       <div class="px-3 pt-2 pb-1 small"><b>Search fields</b>{% if scope %} <span class="text-3">on this page</span>{% endif %}</div>
-      <div class="px-3 pb-2 small text-3">Combine fields and free text, e.g. <code>priority:P1 status:open apache</code>. Quote values with spaces: <code>owner:"Finance &amp; Accounting"</code>.</div>
+      <div class="px-3 pb-2 small text-3">Combine fields and free text, e.g. <code>priority:p1 status:open apache</code>. Words as shown on screen or numbers (<code>criticality:high</code>, <code>criticality:3-4</code>); comparisons and ranges (<code>risk:&gt;80</code>, <code>risk:60..75</code>, <code>due:&lt;2026-12-31</code>); quote values with spaces. Click an example to add it.</div>
       <div class="search-help-list">
       {% for name, example, what in search_help(scope) %}
-        <button type="button" class="dropdown-item search-help-item" data-insert="{{ name }}:"><code>{{ name }}:{{ example }}</code><span class="text-3">{{ what }}</span></button>
+        <button type="button" class="dropdown-item search-help-item" data-insert="{{ name }}:{{ example }}" title="Add {{ name }}:{{ example }} to the search"><code>{{ name }}:{{ example }}</code><span class="text-3">{{ what }}</span></button>
       {% endfor %}
       </div>
     </div>
@@ -181,10 +181,10 @@
 
 {# What the search understood: field terms, errors, fields this page does not have. #}
 {% macro search_note(sq) -%}
-  {% if sq and (sq.terms or sq.errors or sq.ignored) %}
-  <div class="result-note search-note">
-    {% if sq.terms %}<i class="bi bi-funnel me-1"></i>Searching {% for n, v in sq.terms %}<span class="badge-x tag mono">{{ n }}: {{ v }}</span> {% endfor %}{% if sq.text %}and “{{ sq.text }}”{% endif %}{% endif %}
-    {% for e in sq.errors %}<div class="overdue"><i class="bi bi-exclamation-triangle me-1"></i>{{ e }}</div>{% endfor %}
+  {% if sq and (sq.applied or sq.errors or sq.ignored) %}
+  <div class="result-note search-note" role="status">
+    {% if sq.applied %}<i class="bi bi-funnel me-1"></i>Searching {% for n, v in sq.applied %}<span class="badge-x tag mono">{{ n }}: {{ v }}</span> {% endfor %}{% if sq.text %}and “{{ sq.text }}”{% endif %}{% endif %}
+    {% for e in sq.errors %}<div class="search-error"><i class="bi bi-exclamation-triangle me-1"></i>{{ e }}</div>{% endfor %}
     {% if sq.ignored %}<div class="text-2"><i class="bi bi-info-circle me-1"></i>Not a field on this page, ignored: {% for t in sq.ignored %}<code>{{ t }}</code> {% endfor %}— use the search bar at the top to search everything.</div>{% endif %}
   </div>
   {% endif %}

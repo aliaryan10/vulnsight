@@ -71,11 +71,8 @@ def search():
                                  params).fetchall(),
             "total": _capped_count(conn, f"SELECT 1 FROM vulnerabilities {where}", params)}
     if searchlib.applies(query, "scans"):
-        sq = searchlib.parse(q, searchlib.SCANS)
-        where, params = searchlib.conditions(sq, "scans")
-        if sq.text:
-            where.append("(name LIKE ? OR filename LIKE ? OR source LIKE ? OR scan_type LIKE ? OR notes LIKE ?)")
-            params += [f"%{sq.text}%"] * 5
+        from routes.imports import scan_filters
+        where, params = scan_filters(args)
         cond = ("WHERE " + " AND ".join(where)) if where else ""
         groups["scans"] = {
             "rows": conn.execute(f"SELECT * FROM scans {cond} ORDER BY datetime(imported_at) DESC, id DESC LIMIT {limit}",
@@ -85,9 +82,13 @@ def search():
         if scope not in groups:
             missing = sorted({n for n, _ in query.terms if n not in searchlib.SCOPES[scope]})
             skipped.append((scope, missing))
-    for scope in groups:                       # collect value errors once (e.g. priority:P9)
-        searchlib.conditions(query, scope)
-    query.errors = list(dict.fromkeys(query.errors))
+    errors, applied = list(query.errors), []
+    for scope in groups:                       # value problems (e.g. criticality:huge), reported once
+        sq = searchlib.parse(q)
+        searchlib.conditions(sq, scope)
+        errors += sq.errors
+        applied += [t for t in sq.applied if t not in applied]
+    query.errors, query.applied = list(dict.fromkeys(errors)), applied
     return render_template("search.html", q=q, groups=groups, skipped=skipped, sq=query, limit=limit)
 
 

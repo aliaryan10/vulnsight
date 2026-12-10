@@ -70,6 +70,13 @@
   </div>
 </div>
 <div class="card-x" id="history"><div class="card-head"><h2>Scan history</h2><span class="small text-3">{{ pager.total|num }} scans</span></div>
+  <form class="filter-bar" method="get" action="{{ url_for('imports.index') }}#history">
+    {% for k in ["sort", "dir"] if filters.get(k) %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endfor %}
+    <input type="hidden" name="page" value="1">
+    {{ ui.search_input('scans', filters.get('q', ''), 'Scan name or file, or fields such as type:rescan imported:>=2026-12 fixed:>0…') }}
+    {{ ui.filter_buttons(url_for('imports.index'), filters) }}
+  </form>
+  {{ ui.search_note(sq) }}
   <div class="table-wrap"><table class="table-x">
     <thead><tr>{% for key, label, cls in [('name', 'Scan', ''), ('type', 'Type', ''), ('source', 'Source', ''), ('imported', 'Imported', ''), ('records', 'Records', 'num-cell'), ('new', 'New', 'num-cell'), ('updated', 'Updated', 'num-cell'), ('closed', 'Verified fixed', 'num-cell'), ('reopened', 'Reopened', 'num-cell'), ('review', 'Needs review', 'num-cell')] %}<th class="{{ cls }}">{{ ui.sort_link(label, key, filters, sort) }}</th>{% endfor %}</tr></thead>
     <tbody>{% for s in scans %}<tr>

@@ -452,3 +452,5 @@ body.sb-collapsed .side-link .count.warn { background: #fbbf24; }
 .saved-item .dropdown-item { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .saved-item form { margin-right: 6px; }
 .comment + .comment { border-top: 1px solid var(--border); padding-top: 12px; }
+.search-note .search-error { color: var(--critical-text); font-weight: 500; margin-top: 2px; }
+.search-help-list { max-height: 360px; }

@@ -84,6 +84,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
     _rename_non_cve_prefix(conn)
     # created here, not in schema.sql, because the column may only just have been added
     conn.execute("CREATE INDEX IF NOT EXISTS idx_f_review ON findings(review_flag) WHERE review_flag IS NOT NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_f_exception ON findings(exception_id) WHERE exception_id IS NOT NULL")
     _analyze_new_indexes(conn)
 
 

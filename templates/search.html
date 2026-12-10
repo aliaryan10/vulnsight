@@ -11,10 +11,10 @@
     <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-search me-1"></i>Search</button>
   </form>
   <div class="result-note search-note">
-    {% if sq.terms %}<i class="bi bi-funnel me-1"></i>Fields {% for n, v in sq.terms %}<span class="badge-x tag mono">{{ n }}: {{ v }}</span> {% endfor %}{% if sq.text %}and text “{{ sq.text }}”{% endif %} · {% endif %}
+    {% if sq.applied %}<i class="bi bi-funnel me-1"></i>Fields {% for n, v in sq.applied %}<span class="badge-x tag mono">{{ n }}: {{ v }}</span> {% endfor %}{% if sq.text %}and text “{{ sq.text }}”{% endif %} · {% endif %}
     <b>{{ total|num }}{{ '+' if groups.values()|selectattr('total', 'gt', 10000)|list }}</b> result{{ 's' if total != 1 }} in
     {% for scope, g in groups.items() %}<a href="#{{ scope }}">{{ scope|capitalize }} ({{ g.total|num }}{{ '+' if g.total > 10000 }})</a>{{ ', ' if not loop.last }}{% endfor %}{% if not groups %}no group{% endif %}.
-    {% for e in sq.errors %}<div class="overdue"><i class="bi bi-exclamation-triangle me-1"></i>{{ e }}</div>{% endfor %}
+    {% for e in sq.errors %}<div class="search-error"><i class="bi bi-exclamation-triangle me-1"></i>{{ e }}</div>{% endfor %}
     {% for scope, missing in skipped %}<div class="text-3 small"><i class="bi bi-dash-circle me-1"></i>{{ scope|capitalize }} not searched: they have no {% for m in missing %}<code>{{ m }}:</code>{{ ', ' if not loop.last }}{% endfor %} field.</div>{% endfor %}
   </div>
 </div>

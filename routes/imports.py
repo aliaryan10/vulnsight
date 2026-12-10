@@ -5,11 +5,12 @@ from flask import (Blueprint, abort, current_app, flash, g, redirect, render_tem
                    send_from_directory, session, url_for)
 from werkzeug.utils import secure_filename
 
+from core import search
 from core.database import get_db
 from core.enrichment import enrich_nvd
 from core.importer import ImportErrorInvalid, run_import
 from core.security import audit, login_required, role_required
-from routes import Sort, paginate
+from routes import Sort, page_query, paginate
 
 bp = Blueprint("imports", __name__, url_prefix="/import")
 
@@ -33,9 +34,23 @@ TEMPLATES = {   # downloadable example files (live in data/samples)
 @login_required
 def index():
     sort = Sort(SCAN_SORTS, "imported")
-    scans, pager = paginate(get_db(), f"SELECT * FROM scans ORDER BY {sort.sql}", "SELECT COUNT(*) FROM scans", [], 15)
+    where, params = scan_filters(request.args)
+    cond = ("WHERE " + " AND ".join(where)) if where else ""
+    scans, pager = paginate(get_db(), f"SELECT * FROM scans {cond} ORDER BY {sort.sql}",
+                            f"SELECT COUNT(*) FROM scans {cond}", params, 15)
     return render_template("imports/index.html", scans=scans, pager=pager, sort=sort, filters=request.args,
-                           templates=TEMPLATES, result=session.pop("import_result", None))
+                           templates=TEMPLATES, result=session.pop("import_result", None),
+                           sq=page_query(request.args.get("q", ""), "scans"))
+
+
+def scan_filters(args):
+    """Search on the scan history: field terms (type:rescan, imported:>=2026-12) and free text."""
+    query = search.parse(args.get("q", ""), search.SCANS)
+    where, params = search.conditions(query, "scans")
+    if query.text:
+        where.append("(name LIKE ? OR filename LIKE ? OR source LIKE ? OR scan_type LIKE ? OR notes LIKE ?)")
+        params += [f"%{query.text}%"] * 5
+    return where, params
 
 
 @bp.route("/", methods=["POST"])

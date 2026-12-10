@@ -1,0 +1,38 @@
+ * Serving Flask app 'app'
+ * Debug mode: off
+WARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.
+ * Running on http://127.0.0.1:5055
+Press CTRL+C to quit
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/vendor/bootstrap-icons.min.css HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/css/style.css HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/vendor/bootstrap.bundle.min.js HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/vendor/fonts/fonts.css HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/vendor/chart.umd.min.js HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/vendor/bootstrap.min.css HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/js/app.js HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/vendor/fonts/bootstrap-icons.woff2?dd67030699838ea613ee6dbda90effa6 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/vendor/fonts/inter-latin-wght-normal.woff2 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "POST /login HTTP/1.1" 302 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/vendor/bootstrap.min.css HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/vendor/bootstrap-icons.min.css HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/vendor/fonts/fonts.css HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/vendor/bootstrap.bundle.min.js HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/vendor/chart.umd.min.js HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/css/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/js/app.js HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/vendor/fonts/bootstrap-icons.woff2?dd67030699838ea613ee6dbda90effa6 HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:58] "GET /static/vendor/fonts/inter-latin-wght-normal.woff2 HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:59] "GET /static/vendor/fonts/jetbrains-mono-latin-wght-normal.woff2 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 06:11:59] "GET /findings/?q=criticality:huge%20env:prod%20risk:>80 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 06:11:59] "GET /static/vendor/bootstrap-icons.min.css HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:59] "GET /static/vendor/fonts/fonts.css HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:59] "GET /static/vendor/chart.umd.min.js HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:59] "GET /static/vendor/bootstrap.min.css HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:59] "GET /static/css/style.css HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:59] "GET /static/vendor/bootstrap.bundle.min.js HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:59] "GET /static/js/app.js HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:59] "GET /static/vendor/fonts/bootstrap-icons.woff2?dd67030699838ea613ee6dbda90effa6 HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:59] "GET /static/vendor/fonts/inter-latin-wght-normal.woff2 HTTP/1.1" 304 -
+127.0.0.1 - - [10/Dec/2026 06:11:59] "GET /static/vendor/fonts/jetbrains-mono-latin-wght-normal.woff2 HTTP/1.1" 304 -
