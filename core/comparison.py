@@ -45,8 +45,25 @@ def scans(conn) -> list:
                         "ORDER BY datetime(imported_at), id").fetchall()
 
 
-def default_pair(scan_rows) -> tuple[int | None, int | None]:
-    """Baseline (first scan) against the latest scan."""
+def asset_scans(conn, asset_id: int) -> list:
+    """The scans that reported findings for this asset, oldest first."""
+    return conn.execute("SELECT s.id, s.name, s.scan_type, s.source, s.imported_at, sa.findings "
+                        "FROM scan_assets sa JOIN scans s ON s.id = sa.scan_id "
+                        "WHERE sa.asset_id = ? AND sa.findings > 0 "
+                        "ORDER BY datetime(s.imported_at), s.id", (asset_id,)).fetchall()
+
+
+def default_pair(scan_rows, asset_rows=None) -> tuple[int | None, int | None]:
+    """Default scans to compare.
+
+    For an asset (asset_rows = its scans with findings): B is its latest scan, A its most recent
+    baseline scan before B, or else its earliest scan. Without an asset: the estate's first
+    baseline against the latest scan."""
+    if asset_rows:
+        b = asset_rows[-1]
+        earlier = asset_rows[:-1] or asset_rows
+        a = next((s for s in reversed(earlier) if s["scan_type"] == "baseline"), earlier[0])
+        return a["id"], b["id"]
     if not scan_rows:
         return None, None
     baseline = next((s for s in scan_rows if s["scan_type"] == "baseline"), scan_rows[0])

@@ -87,11 +87,43 @@ def _migrate(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ctype}")
     _rename_synthetic_source(conn)
     _rename_non_cve_prefix(conn)
+    if (not conn.execute("SELECT 1 FROM scan_assets LIMIT 1").fetchone()
+            and conn.execute("SELECT 1 FROM scans LIMIT 1").fetchone()):
+        backfill_scan_assets(conn)
     # created here, not in schema.sql, because the column may only just have been added
     conn.execute("CREATE INDEX IF NOT EXISTS idx_f_review ON findings(review_flag) WHERE review_flag IS NOT NULL")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_f_exception ON findings(exception_id) WHERE exception_id IS NOT NULL")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_f_assignee ON findings(assignee, due_date) WHERE assignee IS NOT NULL")
     _analyze_new_indexes(conn)
+
+
+GENERATED_SCAN_SOURCE = "Scheduled scan"     # estate-wide scans of the generated dataset
+
+
+def backfill_scan_assets(conn: sqlite3.Connection) -> None:
+    """Fill scan_assets for scans loaded before it existed.
+
+    A generated scheduled scan covers the whole estate, so it holds every finding present at its
+    time (first seen, not yet closed). An imported scan holds the findings it first reported,
+    re-detected (last seen at its time), verified or flagged as not re-detected."""
+    present = ("datetime(f.first_seen) <= datetime(s.imported_at) AND "
+               "(f.closed_at IS NULL OR datetime(f.closed_at) > datetime(s.imported_at))")
+    conn.execute(f"""INSERT OR IGNORE INTO scan_assets (scan_id, asset_id, findings)
+                     SELECT s.id, f.asset_id, COUNT(*) FROM scans s JOIN findings f ON {present}
+                      WHERE s.source = ? GROUP BY s.id, f.asset_id""", (GENERATED_SCAN_SOURCE,))
+    conn.execute("""INSERT OR IGNORE INTO scan_assets (scan_id, asset_id, findings)
+                    SELECT scan_id, asset_id, COUNT(DISTINCT fid) FROM (
+                        SELECT f.scan_id, f.asset_id, f.id AS fid FROM findings f
+                          JOIN scans s ON s.id = f.scan_id AND s.source <> :g
+                        UNION ALL SELECT f.review_scan_id, f.asset_id, f.id FROM findings f
+                         WHERE f.review_scan_id IS NOT NULL
+                        UNION ALL SELECT r.scan_id, f.asset_id, f.id FROM reassessments r
+                          JOIN findings f ON f.id = r.finding_id
+                          JOIN scans s ON s.id = r.scan_id AND s.source <> :g
+                        UNION ALL SELECT s.id, f.asset_id, f.id FROM scans s
+                          JOIN findings f ON f.last_seen = s.imported_at
+                         WHERE s.source <> :g)
+                     WHERE scan_id IS NOT NULL GROUP BY scan_id, asset_id""", {"g": GENERATED_SCAN_SOURCE})
 
 
 def _analyze_new_indexes(conn: sqlite3.Connection) -> None:

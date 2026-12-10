@@ -165,6 +165,15 @@ CREATE TABLE IF NOT EXISTS scans (
     notes            TEXT
 );
 
+-- Which assets each scan reported findings for, and how many. Lets a comparison pick the
+-- scans that actually covered an asset instead of the first and last scans of the estate.
+CREATE TABLE IF NOT EXISTS scan_assets (
+    scan_id   INTEGER NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
+    asset_id  INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+    findings  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (asset_id, scan_id)
+) WITHOUT ROWID;
+
 -- A finding: one vulnerability on one asset/port, with its contextual risk.
 -- The c_* columns hold the points each risk component contributed, so the
 -- score can always be explained ("why is this P1?").

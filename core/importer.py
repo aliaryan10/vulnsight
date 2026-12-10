@@ -517,7 +517,7 @@ def run_import(conn, filename: str, raw: bytes, user: str, scan_type: str = "imp
         if discovered:
             stats.update(nmap_feed(conn, discovered, when))
 
-        touched, scanned_assets, redetected = set(), set(), []
+        touched, scanned_assets, redetected, per_asset = set(), set(), [], {}
         for i, f in enumerate(parsed["findings"], start=1):
             try:
                 aid, created = upsert_asset(conn, f, update_context=False)
@@ -532,6 +532,7 @@ def run_import(conn, filename: str, raw: bytes, user: str, scan_type: str = "imp
                 new_vulns.add(vid)
             stats["total"] += 1
             scanned_assets.add(aid)
+            per_asset[aid] = per_asset.get(aid, 0) + 1
             touched.add(fid)
             if outcome == "new":
                 stats["new"] += 1
@@ -564,6 +565,11 @@ def run_import(conn, filename: str, raw: bytes, user: str, scan_type: str = "imp
                 else:
                     flag_not_redetected(conn, row["id"], scan_id, source, user, when)
                     stats["needs_review"] += 1
+
+        # Which assets this scan reported findings for (used to pick an asset's scans to compare)
+        conn.executemany("INSERT INTO scan_assets (scan_id, asset_id, findings) VALUES (?, ?, ?) "
+                         "ON CONFLICT (asset_id, scan_id) DO UPDATE SET findings = excluded.findings",
+                         [(scan_id, aid, n) for aid, n in per_asset.items()])
 
         # Score: refresh factors of new/changed assets and vulnerabilities, then the findings
         all_assets = touched_assets | scanned_assets

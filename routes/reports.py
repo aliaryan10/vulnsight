@@ -35,23 +35,26 @@ def executive():
 
 # ---- Scan comparison (Objective 7: before/after evidence for one asset) ------------------------
 def _comparison_args(conn):
+    """Scans, asset, chosen scans A and B, and the ids of the scans that reported the asset."""
     scan_rows = comparison.scans(conn)
-    da, db = comparison.default_pair(scan_rows)
     asset = comparison.find_asset(conn, request.args.get("asset", ""))
+    asset_rows = comparison.asset_scans(conn, asset["id"]) if asset is not None else []
+    da, db = comparison.default_pair(scan_rows, asset_rows)
     a = request.args.get("a", type=int) or da
     b = request.args.get("b", type=int) or db
-    return scan_rows, asset, a, b
+    return scan_rows, asset, a, b, {s["id"]: s["findings"] for s in asset_rows}
 
 
 @bp.route("/compare")
 @login_required
 def compare():
     conn = get_db()
-    scan_rows, asset, a, b = _comparison_args(conn)
+    scan_rows, asset, a, b, covered = _comparison_args(conn)
     result = None
     if asset is not None and a and b:
         result = comparison.compare(conn, asset["id"], a, b)
     return render_template("reports/compare.html", scans=scan_rows, asset=asset, a=a, b=b, result=result,
+                           covered=covered,
                            query=request.args.get("asset", ""), groups=comparison.GROUPS,
                            priorities=comparison.PRIORITIES, severities=comparison.SEVERITIES)
 
@@ -60,7 +63,7 @@ def compare():
 @login_required
 def compare_csv():
     conn = get_db()
-    _scans, asset, a, b = _comparison_args(conn)
+    _scans, asset, a, b, _covered = _comparison_args(conn)
     if asset is None or not (a and b):
         abort(404)
     result = comparison.compare(conn, asset["id"], a, b)

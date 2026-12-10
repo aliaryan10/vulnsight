@@ -31,7 +31,7 @@ from bisect import bisect_left
 from datetime import datetime, timedelta, timezone
 
 from core import risk_engine
-from core.database import bump_data_version
+from core.database import backfill_scan_assets, bump_data_version
 
 SEED = 7
 SCAN_SOURCE = "Scheduled scan"   # generated scans; real imports keep their scanner name (Nmap / OpenVAS)
@@ -287,6 +287,8 @@ def simulate(conn, rng, now: datetime) -> dict:
                          AND (f.closed_at IS NULL OR f.closed_at > scans.imported_at)),
                          notes = 'Scheduled scan'""")
     conn.execute("UPDATE assets SET last_scanned = (SELECT MAX(imported_at) FROM scans)")
+    conn.execute("DELETE FROM scan_assets")
+    backfill_scan_assets(conn)
     return {"history": len(hist), "reassessments": len(reas)}
 
 

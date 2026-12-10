@@ -2,6 +2,11 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Scan comparison{% endblock %}
 {% block content %}
+{% macro scan_option(s, chosen) %}<option value="{{ s.id }}" {{ 'selected' if s.id == chosen }}>{{ s.imported_at|date }} · {{ s.name }}{% if asset and s.id in covered %} ({{ covered[s.id]|num }} finding{{ '' if covered[s.id] == 1 else 's' }}){% endif %}</option>{% endmacro %}
+{% macro scan_options(chosen) %}{% if asset %}
+  <optgroup label="Scans with findings on {{ asset.asset_tag }}">{% for s in scans|reverse if s.id in covered %}{{ scan_option(s, chosen) }}{% else %}<option disabled>None</option>{% endfor %}</optgroup>
+  <optgroup label="Other scans (no findings on {{ asset.asset_tag }})">{% for s in scans|reverse if s.id not in covered %}{{ scan_option(s, chosen) }}{% endfor %}</optgroup>
+{% else %}{% for s in scans|reverse %}{{ scan_option(s, chosen) }}{% endfor %}{% endif %}{% endmacro %}
 {% call ui.page_head('Scan comparison', 'Before and after for one asset: what two scans found.', [('Reports', url_for('reports.index'))]) %}
   {% if result %}<a class="btn btn-ghost" href="{{ url_for('reports.compare_csv', asset=asset.asset_tag, a=result.scan_a.id, b=result.scan_b.id) }}">Export CSV</a>{% endif %}
 {% endcall %}
@@ -11,9 +16,9 @@
     <div class="col-md-4"><label class="form-label small" for="asset">Asset</label>
       <input class="form-control" id="asset" name="asset" value="{{ query }}" placeholder="Asset tag, hostname, IP or ID" required></div>
     <div class="col-md-3"><label class="form-label small" for="a">Before (scan A)</label>
-      <select class="form-select" id="a" name="a">{% for s in scans|reverse %}<option value="{{ s.id }}" {{ 'selected' if s.id == a }}>{{ s.imported_at|date }} · {{ s.name }}</option>{% endfor %}</select></div>
+      <select class="form-select" id="a" name="a">{{ scan_options(a) }}</select></div>
     <div class="col-md-3"><label class="form-label small" for="b">After (scan B)</label>
-      <select class="form-select" id="b" name="b">{% for s in scans|reverse %}<option value="{{ s.id }}" {{ 'selected' if s.id == b }}>{{ s.imported_at|date }} · {{ s.name }}</option>{% endfor %}</select></div>
+      <select class="form-select" id="b" name="b">{{ scan_options(b) }}</select></div>
     <div class="col-md-2"><button class="btn btn-primary w-100">Compare</button></div>
   </div>
   {% if query and not asset %}<div class="small text-danger mt-2">No asset matches "{{ query }}".</div>{% endif %}
