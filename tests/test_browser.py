@@ -146,6 +146,7 @@ class ChartTooltipTests(BrowserTestCase):
                 page.mouse.move(1, 1)
         self.assertGreaterEqual(hovered, 6)
         self.assertEqual(page.errors, [])
+        self.assertEqual(page.external, [])            # nothing loaded from outside the app
 
 
 if __name__ == "__main__":
