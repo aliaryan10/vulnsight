@@ -51,11 +51,16 @@
       <b><span id="bulkCount">0</span> selected</b>
       <select class="form-select form-select-sm w-auto" name="action" id="bulkAction" aria-label="Bulk action">
         <option value="In Progress">Mark In Progress</option><option value="Fixed">Mark Fixed (needs verification)</option>
-        <option value="Retest">Send to Retest</option><option value="Open">Re-open</option><option value="assign">Assign to team…</option>
+        <option value="Retest">Send to Retest</option><option value="Open">Re-open</option><option value="assign">Assign…</option>
       </select>
-      <select class="form-select form-select-sm w-auto d-none" name="assigned_to" id="bulkAssignee" aria-label="Team">
-        <option value="">Unassigned</option>{% for t in teams %}<option>{{ t }}</option>{% endfor %}
-      </select>
+      <span class="d-none d-inline-flex gap-2" id="bulkAssignee">
+        <select class="form-select form-select-sm w-auto" name="assigned_to" aria-label="Team">
+          <option value="">No team</option>{% for t in teams %}<option>{{ t }}</option>{% endfor %}
+        </select>
+        <select class="form-select form-select-sm w-auto" name="assignee" aria-label="Person">
+          <option value="__keep__">Keep person</option><option value="">Nobody</option>{% for p in people %}<option>{{ p }}</option>{% endfor %}
+        </select>
+      </span>
       <button class="btn btn-primary btn-sm">Apply</button>
     </div>
     {% endif %}
@@ -84,7 +89,7 @@
             <td>{{ ui.sev_from_cvss(f.cvss_score) }}</td>
             <td>{{ ui.risk(f.risk_score, f.priority) }}</td>
             <td>{{ ui.priority(f.priority) }}</td>
-            <td>{{ ui.status(f.status) }}{% if f.assigned_to %}<div class="small text-3 mt-1">{{ f.assigned_to }}</div>{% endif %}</td>
+            <td>{{ ui.status(f.status) }}{% if f.assigned_to or f.assignee %}<div class="small text-3 mt-1">{{ f.assigned_to or '' }}{% if f.assignee %}{{ ' · ' if f.assigned_to }}<i class="bi bi-person"></i> {{ f.assignee }}{% endif %}</div>{% endif %}</td>
             <td class="small">{{ ui.due(f.due_date, f.status, f.exception_until) }}</td>
           </tr>
         {% else %}

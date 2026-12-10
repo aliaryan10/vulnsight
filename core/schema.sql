@@ -329,3 +329,20 @@ CREATE TABLE IF NOT EXISTS risk_exceptions (
 );
 CREATE INDEX IF NOT EXISTS idx_exc_finding ON risk_exceptions(finding_id, id);
 CREATE INDEX IF NOT EXISTS idx_exc_status  ON risk_exceptions(status, expires_on);
+
+-- Bell notifications. Events (assignment, finished refresh) are written when they happen; SLA and
+-- risk-acceptance reminders are derived from the data when the bell is opened. dedupe_key keeps
+-- one notification per event (e.g. one per finding and due date).
+CREATE TABLE IF NOT EXISTS notifications (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    username    TEXT    NOT NULL,
+    kind        TEXT    NOT NULL,
+    title       TEXT    NOT NULL,
+    body        TEXT,
+    link        TEXT,
+    dedupe_key  TEXT,
+    created_at  TEXT    NOT NULL,
+    read_at     TEXT,
+    UNIQUE (username, dedupe_key)
+);
+CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(username, read_at, id);

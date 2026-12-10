@@ -49,10 +49,22 @@ def _stale(started: str | None) -> bool:
         return True
 
 
-def start(app, name: str, work, describe) -> bool:
+def _tell(conn, user, kind, title, body):
+    if not user:
+        return
+    from .notifications import notify
+    try:
+        notify(conn, user, kind, title, "/intel/", body, key=f"{kind}:{now_iso()}:{title}")
+        conn.commit()
+    except Exception:          # noqa: BLE001 - a notification never fails the job
+        conn.rollback()
+
+
+def start(app, name: str, work, describe, user: str | None = None, label: str | None = None) -> bool:
     """Run work(conn) in the background. describe(result) gives the message shown afterwards.
 
-    Returns False when the job is already running."""
+    Returns False when the job is already running. The user who started it is notified
+    (bell) when it finishes."""
     with _lock:
         if name in _running:
             return False
@@ -70,11 +82,14 @@ def start(app, name: str, work, describe) -> bool:
         try:
             with app.app_context():
                 result = work(conn)
-            _put(conn, name, state="done", finished=now_iso(), message=describe(result))
+            message = describe(result)
+            _put(conn, name, state="done", finished=now_iso(), message=message)
+            _tell(conn, user, "job_done", f"{label or name} refresh finished", message)
         except Exception as exc:    # noqa: BLE001 - recorded for the page, never raised in a thread
             conn.rollback()
             app.logger.error("job %s failed: %s", name, traceback.format_exc())
             _put(conn, name, state="failed", finished=now_iso(), message=f"Failed: {exc}")
+            _tell(conn, user, "job_failed", f"{label or name} refresh failed", str(exc))
         finally:
             conn.close()
             with _lock:

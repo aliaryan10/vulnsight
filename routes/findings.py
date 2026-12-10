@@ -10,7 +10,7 @@ from core.database import get_db, now_iso
 from core.exceptions import MAX_DAYS
 from core.risk_engine import COMPONENTS, RULE_TEXT, asset_factors, load_model, vuln_factors
 from core.security import audit, login_required, role_required
-from core.workflow import STATUSES, WorkflowError, allowed_next, assign, change_status, touch
+from core.workflow import _KEEP, STATUSES, WorkflowError, allowed_next, assign, change_status, touch
 from routes import Sort, export_response, page_query, paginate
 
 bp = Blueprint("findings", __name__, url_prefix="/findings")
@@ -117,7 +117,7 @@ def build_filters(args):
 
 
 SELECT = """SELECT f.id, f.status, f.priority, f.risk_score, f.cvss_score, f.is_kev, f.due_date, f.first_seen,
-                   f.assigned_to, f.port, f.gaps, f.rules, f.review_flag, f.exception_until,
+                   f.assigned_to, f.assignee, f.port, f.gaps, f.rules, f.review_flag, f.exception_until,
                    a.id AS asset_id, a.hostname, a.asset_tag, a.ip_address, a.exposure, a.owner_role, a.device_class,
                    v.id AS vuln_id, v.vuln_ref, v.title, v.source, v.cve_id
               FROM findings f JOIN assets a ON a.id = f.asset_id JOIN vulnerabilities v ON v.id = f.vuln_id"""
@@ -140,7 +140,7 @@ def index():
     sq = page_query(q, "findings")
     kind = interpret_search(sq.text)[2] if not sq.has_fields else ("fields" if not sq.text else "text")
     return render_template("findings/list.html", findings=rows, pager=pager, filters=request.args,
-                           statuses=STATUSES, search_kind=kind, teams=ref.REMEDIATION_TEAMS, sort=sort, sq=sq)
+                           statuses=STATUSES, search_kind=kind, teams=ref.REMEDIATION_TEAMS, people=assignable_users(conn), sort=sort, sq=sq)
 
 
 @bp.route("/export.<fmt>")
@@ -208,7 +208,7 @@ def detail(finding_id):
                            service=service,
                            same_vuln=same_vuln, explanation=explanation, budget=budget, components=COMPONENTS,
                            rule_text=RULE_TEXT, gaps=af.gaps + vf.gaps, model=model, vector=explain_vector(v["cvss_vector"]),
-                           next_statuses=allowed_next(f["status"]), teams=ref.REMEDIATION_TEAMS,
+                           next_statuses=allowed_next(f["status"]), teams=ref.REMEDIATION_TEAMS, people=assignable_users(conn),
                            exception=exception, admins=admins, comments=comments, max_comment=MAX_COMMENT,
                            exception_min=(date.today() + timedelta(days=1)).isoformat(),
                            exception_max=(date.today() + timedelta(days=MAX_DAYS)).isoformat())
@@ -281,10 +281,16 @@ def update_status(finding_id):
 @bp.route("/<int:finding_id>/assign", methods=["POST"])
 @role_required("analyst")
 def update_assignee(finding_id):
+    conn = get_db()
     assignee = request.form.get("assigned_to", "").strip()
-    assign(get_db(), finding_id, assignee, g.user["username"])
-    audit("ASSIGN", f"finding {finding_id} -> {assignee or 'unassigned'}")
-    flash("Assignment updated.", "success")
+    person = request.form.get("assignee", "").strip()
+    if person and person not in assignable_users(conn):
+        flash("That person cannot be assigned findings.", "danger")
+        return redirect(url_for("findings.detail", finding_id=finding_id))
+    assign(conn, finding_id, assignee, g.user["username"], person=person)
+    audit("ASSIGN", f"finding {finding_id} -> {assignee or 'no team'}" + (f" / {person}" if person else ""))
+    flash("Assignment updated" + (f": {person} has been notified." if person and person != g.user["username"] else "."),
+          "success")
     return redirect(url_for("findings.detail", finding_id=finding_id))
 
 
@@ -295,12 +301,14 @@ def bulk():
     conn = get_db()
     ids = [int(i) for i in request.form.getlist("ids") if i.isdigit()][:500]
     action = request.form.get("action")
+    person = request.form.get("assignee")          # absent: keep each finding's person
+    bulk_person = _KEEP if person in (None, "__keep__") else (person if person in assignable_users(conn) else None)
     ok = failed = 0
     for fid in ids:
         try:
             if action == "assign":
-                conn.execute("UPDATE findings SET assigned_to = ? WHERE id = ?",
-                             (request.form.get("assigned_to") or None, fid))
+                assign(conn, fid, request.form.get("assigned_to", "").strip(), g.user["username"],
+                       person=bulk_person, commit=False)
             else:
                 change_status(conn, fid, action, g.user["username"], "Bulk update", commit=False)
             ok += 1
@@ -311,6 +319,14 @@ def bulk():
     flash(f"{ok} finding(s) updated" + (f", {failed} skipped (transition not allowed)." if failed else "."),
           "success" if ok else "warning")
     return redirect(safe_next() or url_for("findings.index"))
+
+
+def assignable_users(conn) -> list[str]:
+    """Analysts and admins can be given findings."""
+    if "assignable" not in g:
+        g.assignable = [r[0] for r in conn.execute("SELECT username FROM users WHERE status = 'active' "
+                                                   "AND role IN ('admin', 'analyst') ORDER BY username")]
+    return g.assignable
 
 
 def safe_next():

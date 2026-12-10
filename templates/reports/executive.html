@@ -31,13 +31,13 @@
 <div class="card-x mb-3"><div class="card-head"><h2>Ten highest-risk findings</h2></div>
   <table class="table-x compact"><thead><tr><th>Finding</th><th>Asset / owner</th><th class="num-cell">CVSS</th><th>Risk</th><th>Due</th></tr></thead><tbody>
   {% for f in top_findings %}<tr><td class="title-cell"><span class="t">{{ f.title }}</span><span class="s">{{ f.id|fref }} · {{ f.vuln_ref }} {{ ui.kev(f.is_kev) }}</span></td>
-    <td class="small">{{ f.hostname }}<div class="text-3">{{ f.owner_role }} · {{ f.exposure }}</div></td><td class="num-cell">{{ f.cvss_score }}</td><td>{{ ui.risk(f.risk_score, f.priority) }}</td><td class="small">{{ ui.due(f.due_date, f.status) }}</td></tr>{% endfor %}
+    <td class="small">{{ f.hostname }}<div class="text-3">{{ f.owner_role }} · {{ f.exposure }}</div></td><td class="num-cell">{{ f.cvss_score }}</td><td>{{ ui.risk(f.risk_score, f.priority) }}</td><td class="small">{{ ui.due(f.due_date, f.status) }}</td></tr>{% else %}{{ ui.empty_row(5, 'No active findings.') }}{% endfor %}
   </tbody></table></div>
 <div class="row g-3 mb-3">
   <div class="col-lg-6"><div class="card-x h-100"><div class="card-head"><h2>Assets carrying the most risk</h2></div>
-    <table class="table-x compact"><tbody>{% for a in top_assets %}<tr><td><b>{{ a.hostname }}</b><div class="small text-3">{{ a.asset_type }} · {{ a.owner_role }}</div></td><td class="num-cell">{{ a.open_findings }} findings</td><td class="num-cell fw-bold">{{ a.risk_total|num }}</td></tr>{% endfor %}</tbody></table></div></div>
+    <table class="table-x compact"><tbody>{% for a in top_assets %}<tr><td><b>{{ a.hostname }}</b><div class="small text-3">{{ a.asset_type }} · {{ a.owner_role }}</div></td><td class="num-cell">{{ a.open_findings }} findings</td><td class="num-cell fw-bold">{{ a.risk_total|num }}</td></tr>{% else %}{{ ui.empty_row(3, 'No assets with active findings.') }}{% endfor %}</tbody></table></div></div>
   <div class="col-lg-6"><div class="card-x h-100"><div class="card-head"><h2>Risk by business function</h2></div>
-    <table class="table-x compact"><tbody>{% for r in dist.function[:8] %}<tr><td>{{ r.label }}</td><td class="num-cell">{{ r.findings|num }}</td><td class="num-cell">{{ r.p1|num }} P1</td><td class="num-cell fw-bold">{{ r.risk|num }}</td></tr>{% endfor %}</tbody></table></div></div>
+    <table class="table-x compact"><tbody>{% for r in dist.function[:8] %}<tr><td>{{ r.label }}</td><td class="num-cell">{{ r.findings|num }}</td><td class="num-cell">{{ r.p1|num }} P1</td><td class="num-cell fw-bold">{{ r.risk|num }}</td></tr>{% else %}{{ ui.empty_row(4, 'No active findings.') }}{% endfor %}</tbody></table></div></div>
 </div>
 <div class="card-x card-body-x small text-2"><b>Method.</b> Each finding is scored 0–100:
   {% for key, label, desc in components %}{{ label }} ({{ desc }}){{ ', ' if not loop.last else '.' }}{% endfor %}

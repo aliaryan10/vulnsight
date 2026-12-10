@@ -121,10 +121,15 @@
         {% endif %}
         <form method="post" action="{{ url_for('findings.update_assignee', finding_id=f.id) }}">
           {{ ui.csrf() }}
-          <label class="form-label small fw-semibold">Remediation team</label>
-          <div class="d-flex gap-2"><select class="form-select form-select-sm" name="assigned_to"><option value="">Unassigned</option>
-            {% for t in teams %}<option {{ 'selected' if f.assigned_to == t }}>{{ t }}</option>{% endfor %}</select>
-            <button class="btn btn-ghost btn-sm">Assign</button></div>
+          <div class="row g-2 align-items-end">
+            <div class="col-sm-6"><label class="form-label small fw-semibold" for="assignTeam">Remediation team</label>
+              <select class="form-select form-select-sm" name="assigned_to" id="assignTeam"><option value="">Unassigned</option>
+              {% for t in teams %}<option {{ 'selected' if f.assigned_to == t }}>{{ t }}</option>{% endfor %}</select></div>
+            <div class="col-sm-6"><label class="form-label small fw-semibold" for="assignPerson">Person responsible</label>
+              <select class="form-select form-select-sm" name="assignee" id="assignPerson"><option value="">Nobody</option>
+              {% for p in people %}<option {{ 'selected' if f.assignee == p }}>{{ p }}</option>{% endfor %}</select></div>
+          </div>
+          <button class="btn btn-ghost btn-sm mt-2" type="submit">Assign</button>
         </form>
       </div></div>
     {% endif %}

@@ -75,7 +75,9 @@ MIGRATIONS = [("assets", "last_discovered", "TEXT"),
               ("findings", "exception_until", "TEXT"),
               # NVD: lastModified of the record applied, and whether the CVSS score is NIST's or the CNA's
               ("vulnerabilities", "nvd_modified", "TEXT"),
-              ("vulnerabilities", "cvss_origin", "TEXT")]
+              ("vulnerabilities", "cvss_origin", "TEXT"),
+              # the named person responsible (a username), next to the remediation team in assigned_to
+              ("findings", "assignee", "TEXT")]
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
@@ -88,6 +90,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
     # created here, not in schema.sql, because the column may only just have been added
     conn.execute("CREATE INDEX IF NOT EXISTS idx_f_review ON findings(review_flag) WHERE review_flag IS NOT NULL")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_f_exception ON findings(exception_id) WHERE exception_id IS NOT NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_f_assignee ON findings(assignee, due_date) WHERE assignee IS NOT NULL")
     _analyze_new_indexes(conn)
 
 

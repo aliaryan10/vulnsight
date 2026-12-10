@@ -18,6 +18,26 @@
   <div class="col-6 col-lg-4 col-xxl-2">{{ ui.kpi('Risk reduced', kpi.risk_reduction, 'graph-down-arrow', 'SLA compliance ' ~ kpi.sla_compliance ~ '%', 'good', url_for('reports.index'), '%') }}</div>
 </div>
 
+{# ---- My work: the signed-in user's own findings ---- #}
+{% if my is not none %}
+<div class="card-x mb-3" id="my-work"><div class="card-head"><div><h2>My work</h2><p class="hint">Active findings where you are the person responsible, most urgent first.</p></div>
+  <a class="small" href="{{ url_for('findings.index', q='person:' ~ g.user.username, status='active') }}">View all</a></div>
+  <div class="card-body-x">
+    <div class="d-flex flex-wrap gap-4 mb-3 my-work-stats">
+      <a href="{{ url_for('findings.index', q='person:' ~ g.user.username, status='active') }}"><b>{{ my.total|num }}</b><span>Assigned to me</span></a>
+      <a href="{{ url_for('findings.index', q='person:' ~ g.user.username ~ ' exception:no due:' ~ my.week, status='active') }}" class="{{ 'warn' if my.soon }}"><b>{{ my.soon|num }}</b><span>Due within 7 days</span></a>
+      <a href="{{ url_for('findings.index', q='person:' ~ g.user.username ~ ' overdue:yes', status='active') }}" class="{{ 'crit' if my.overdue }}"><b>{{ my.overdue|num }}</b><span>Overdue</span></a>
+      <a href="{{ url_for('findings.index', q='person:' ~ g.user.username ~ ' priority:p1', status='active') }}"><b>{{ my.p1|num }}</b><span>P1</span></a>
+    </div>
+    {% if my.rows %}<div class="table-wrap"><table class="table-x compact">
+      <thead><tr><th>Finding</th><th>Priority</th><th>Status</th><th>Due</th></tr></thead>
+      <tbody>{% for f in my.rows %}<tr data-href="{{ url_for('findings.detail', finding_id=f.id) }}">
+        <td class="title-cell"><span class="t"><span class="mono small text-3 me-1">{{ f.id|fref }}</span>{{ f.title }}</span><span class="s">{{ f.hostname }}</span></td>
+        <td>{{ ui.priority(f.priority) }}</td><td>{{ ui.status(f.status) }}</td><td>{{ ui.due(f.due_date, f.status, f.exception_until) }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}{{ ui.empty('Nothing is assigned to you. Findings given to you by name appear here.', 'person-check') }}{% endif %}
+  </div></div>
+{% endif %}
+
 <div class="row g-3 mb-3">
   <div class="col-xl-8">
     <div class="card-x h-100">
@@ -95,7 +115,7 @@
             <td class="title-cell" style="max-width:300px"><span class="t">{{ f.title }}</span><span class="s mono">{{ f.id|fref }} · {{ f.vuln_ref }} {{ ui.kev(f.is_kev) }}</span></td>
             <td class="small text-nowrap"><div>{{ f.hostname }}</div><div class="text-3 text-truncate" style="max-width:150px">{{ f.owner_role }}</div></td>
             <td>{{ ui.risk(f.risk_score, f.priority) }}</td><td>{{ ui.priority(f.priority) }}</td></tr>
-        {% endfor %}
+        {% else %}{{ ui.empty_row(4, 'No active findings.') }}{% endfor %}
         </tbody></table></div>
     </div>
   </div>
@@ -115,7 +135,7 @@
             <td class="num-cell">{{ a.open_findings }}</td><td class="num-cell {{ 'fw-bold' if asset_order == 'p1' }}">{{ a.p1_findings }}</td>
             <td class="num-cell">{{ a.max_risk|num(1) }}</td>
             <td class="num-cell {{ 'fw-bold' if asset_order == 'total' }}">{{ a.risk_total|num }}</td></tr>
-        {% endfor %}
+        {% else %}{{ ui.empty_row(6, 'No assets with active findings.') }}{% endfor %}
         </tbody></table></div>
     </div>
   </div>
@@ -139,9 +159,9 @@
       <div class="card-head"><div><h2>Exposure and device class</h2><p class="hint">Active findings and average risk.</p></div></div>
       <div class="table-wrap"><table class="table-x compact">
         <thead><tr><th>Exposure</th><th class="num-cell">Findings</th><th class="num-cell">Avg risk</th><th class="num-cell">P1</th></tr></thead>
-        <tbody>{% for r in dist.exposure %}<tr data-href="{{ url_for('findings.index', exposure=r.label, status='active') }}"><td>{{ ui.exposure(r.label) }}</td><td class="num-cell">{{ r.findings|num }}</td><td class="num-cell">{{ r.avg_risk }}</td><td class="num-cell">{{ r.p1|num }}</td></tr>{% endfor %}</tbody>
+        <tbody>{% for r in dist.exposure %}<tr data-href="{{ url_for('findings.index', exposure=r.label, status='active') }}"><td>{{ ui.exposure(r.label) }}</td><td class="num-cell">{{ r.findings|num }}</td><td class="num-cell">{{ r.avg_risk }}</td><td class="num-cell">{{ r.p1|num }}</td></tr>{% else %}{{ ui.empty_row(4, 'No active findings.') }}{% endfor %}</tbody>
         <thead><tr><th>Device class</th><th class="num-cell">Findings</th><th class="num-cell">Avg risk</th><th class="num-cell">P1</th></tr></thead>
-        <tbody>{% for r in dist.device_class %}<tr data-href="{{ url_for('findings.index', device_class=r.label, status='active') }}"><td>{{ r.label }}</td><td class="num-cell">{{ r.findings|num }}</td><td class="num-cell">{{ r.avg_risk }}</td><td class="num-cell">{{ r.p1|num }}</td></tr>{% endfor %}</tbody>
+        <tbody>{% for r in dist.device_class %}<tr data-href="{{ url_for('findings.index', device_class=r.label, status='active') }}"><td>{{ r.label }}</td><td class="num-cell">{{ r.findings|num }}</td><td class="num-cell">{{ r.avg_risk }}</td><td class="num-cell">{{ r.p1|num }}</td></tr>{% else %}{{ ui.empty_row(4, 'No active findings.') }}{% endfor %}</tbody>
       </table></div>
     </div>
   </div>

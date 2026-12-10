@@ -1,5 +1,5 @@
 """routes/intel.py - FR2 Vulnerability analysis & enrichment (NVD, FIRST EPSS, CISA KEV)."""
-from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 
 from core import analytics, jobs
 from core.database import get_db
@@ -58,7 +58,8 @@ def _start(name, work, label):
     updates the card in place); a plain form post is redirected back as before."""
     online = request.form.get("offline") != "1" and current_app.config.get("FEEDS_ONLINE", True)
     app = current_app._get_current_object()
-    started = jobs.start(app, name, lambda conn: work(conn, app.config, online), lambda stats: stats["result"])
+    started = jobs.start(app, name, lambda conn: work(conn, app.config, online), lambda stats: stats["result"],
+                         user=g.user["username"], label=label)
     if started:
         audit(f"{name.upper()}_SYNC", f"started ({'live' if online else 'offline snapshot'})")
         message = f"{label} refresh started{'' if online else ' from the offline snapshot'}."

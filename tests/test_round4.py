@@ -180,7 +180,7 @@ class SearchFieldTests(unittest.TestCase):
         for scope, fields in search.SCOPES.items():
             for name in fields:
                 if name in ("asset", "host", "owner", "function", "type", "os", "site", "title", "vendor",
-                            "product", "category", "team", "name", "source", "by", "ref", "cve") \
+                            "product", "category", "team", "person", "name", "source", "by", "ref", "cve") \
                         and not (scope == "scans" and name == "type") \
                         and not (scope == "vulnerabilities" and name == "source"):
                     continue                                     # free-text fields accept anything
@@ -529,3 +529,148 @@ class PriorityExplanationTests(unittest.TestCase):
         self.assertIn('href="/risk-model#priority-bands"', page)
         self.assertIn("How priority works", page)
         self.assertIn('id="priority-bands"', self.c.get("/risk-model").text)
+
+
+class NotificationTests(unittest.TestCase):
+    """The bell: assignments, SLA due soon / breached, risk acceptances, finished refreshes."""
+
+    def setUp(self):
+        from core import notifications
+        notifications._synced.clear()
+        self.app, self.tmp = make_app(FEEDS_ONLINE=False)
+        seed_search(self.app)
+        self.admin = login(self.app)
+        self.analyst = login(self.app, "analyst", "Analyst@123")
+        self.conn = database.connect(self.app.config["DATABASE"])
+
+    def tearDown(self):
+        self.conn.close()
+        self.tmp.cleanup()
+
+    def titles(self, client):
+        from core import notifications
+        notifications._synced.clear()
+        return client.get("/notifications/menu").text
+
+    def assign(self, fid, person, client=None, team="Server Operations"):
+        client = client or self.admin
+        return client.post(f"/findings/{fid}/assign", data={"csrf_token": csrf(client, f"/findings/{fid}"),
+                                                             "assigned_to": team, "assignee": person})
+
+    def test_assignment_notifies_the_person(self):
+        r = self.assign(2, "analyst")
+        self.assertEqual(r.status_code, 302)
+        row = self.conn.execute("SELECT assigned_to, assignee FROM findings WHERE id = 2").fetchone()
+        self.assertEqual(tuple(row), ("Server Operations", "analyst"))
+        menu = self.titles(self.analyst)
+        self.assertIn("VLN-000002 was assigned to you by admin", menu)
+        self.assertNotIn("assigned to you", self.titles(self.admin))
+        # assigning yourself makes no notification; viewers cannot be assigned
+        self.assign(5, "analyst", self.analyst)
+        self.assertNotIn("VLN-000005 was assigned", self.titles(self.analyst))
+        self.assign(6, "viewer")
+        self.assertIsNone(self.conn.execute("SELECT assignee FROM findings WHERE id = 6").fetchone()[0])
+        self.assertIn('<i class="bi bi-person"></i> analyst', self.admin.get("/findings/").text)
+        listed = set(re.findall(r'data-href="/findings/(\d+)"', self.admin.get("/findings/?q=person:analyst").text))
+        self.assertEqual(listed, {"2", "5"})
+
+    def test_sla_due_soon_and_breached(self):
+        from datetime import date, timedelta
+        soon = (date.today() + timedelta(days=2)).isoformat()
+        late = (date.today() - timedelta(days=1)).isoformat()
+        far = (date.today() + timedelta(days=30)).isoformat()
+        self.conn.execute("UPDATE findings SET assignee = 'analyst', due_date = ? WHERE id = 2", (soon,))
+        self.conn.execute("UPDATE findings SET assignee = 'analyst', due_date = ? WHERE id = 5", (late,))
+        self.conn.execute("UPDATE findings SET assignee = 'analyst', due_date = ? WHERE id = 1", (far,))
+        self.conn.commit()
+        menu = self.titles(self.analyst)
+        self.assertIn("VLN-000002 is due in 2 days", menu)
+        self.assertIn(f"VLN-000005 breached its SLA on {late}", menu)
+        self.assertIn("1 of your findings are past their SLA", menu)
+        self.assertNotIn("VLN-000001", menu)
+        # each reminder once, however often the bell is opened
+        self.titles(self.analyst)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM notifications WHERE username = 'analyst' "
+                                           "AND kind = 'sla_due'").fetchone()[0], 1)
+
+    def test_risk_acceptance_pending_and_expiring(self):
+        from datetime import date, timedelta
+        from core.exceptions import decide, request as exc_request
+        eid = exc_request(self.conn, 2, "Compensating firewall rule until the vendor patch ships.",
+                          (date.today() + timedelta(days=5)).isoformat(), "analyst", approver="admin")
+        self.assertIn("Risk acceptance for VLN-000002 awaits your approval", self.titles(self.admin))
+        decide(self.conn, eid, True, "admin", "ok")
+        self.assertIn(f"Risk acceptance for VLN-000002 expires {(date.today() + timedelta(days=5)).isoformat()}",
+                      self.titles(self.analyst))
+
+    def test_finished_refresh_notifies_who_started_it(self):
+        self.analyst.post("/intel/sync-epss", data={"csrf_token": csrf(self.analyst, "/intel/")},
+                          headers={"Accept": "application/json"})
+        menu = self.titles(self.analyst)
+        self.assertIn("EPSS refresh finished", menu)
+        self.assertNotIn("EPSS refresh finished", self.titles(self.admin))
+
+    def test_count_open_and_mark_read(self):
+        self.assign(2, "analyst")
+        self.assertIn('class="bell-count">', self.analyst.get("/").text)
+        self.assertGreaterEqual(self.analyst.get("/notifications/count").get_json()["unread"], 1)
+        nid = self.conn.execute("SELECT id FROM notifications WHERE username = 'analyst' AND kind = 'assigned'").fetchone()[0]
+        r = self.analyst.get(f"/notifications/{nid}/open")
+        self.assertEqual(r.headers["Location"], "/findings/2")
+        self.assertIsNotNone(self.conn.execute("SELECT read_at FROM notifications WHERE id = ?", (nid,)).fetchone()[0])
+        self.assertEqual(self.admin.get(f"/notifications/{nid}/open").headers["Location"], "/notifications/")  # not theirs
+        r = self.analyst.post("/notifications/read", data={"csrf_token": csrf(self.analyst)},
+                              headers={"Accept": "application/json"})
+        self.assertEqual(r.get_json()["unread"], 0)
+        page = self.analyst.get("/notifications/").text
+        self.assertNotIn("bell-item unread", page)
+        self.assertNotIn("Mark all read", page)
+
+    def test_bulk_assign_keeps_or_sets_the_person(self):
+        self.conn.execute("UPDATE findings SET assignee = 'admin' WHERE id = 4")
+        self.conn.commit()
+        tok = csrf(self.admin, "/findings/")
+        self.admin.post("/findings/bulk", data={"csrf_token": tok, "action": "assign", "ids": ["4", "5"],
+                                                "assigned_to": "Network Operations", "assignee": "__keep__"})
+        rows = dict(self.conn.execute("SELECT id, assignee FROM findings WHERE id IN (4, 5)").fetchall())
+        self.assertEqual(rows, {4: "admin", 5: None})
+        self.admin.post("/findings/bulk", data={"csrf_token": tok, "action": "assign", "ids": ["4", "5"],
+                                                "assigned_to": "Network Operations", "assignee": "analyst"})
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM findings WHERE assignee = 'analyst'").fetchone()[0], 2)
+        self.assertIn("VLN-000005 was assigned to you", self.titles(self.analyst))
+
+
+class MyWorkAndEmptyStateTests(unittest.TestCase):
+    def setUp(self):
+        self.app, self.tmp = make_app()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_my_work_lists_own_findings(self):
+        from datetime import date, timedelta
+        seed_search(self.app)
+        conn = database.connect(self.app.config["DATABASE"])
+        conn.execute("UPDATE findings SET assignee = 'analyst' WHERE id IN (1, 2, 5)")
+        conn.execute("UPDATE findings SET due_date = ? WHERE id = 5", ((date.today() + timedelta(days=3)).isoformat(),))
+        conn.commit()
+        conn.close()
+        page = login(self.app, "analyst", "Analyst@123").get("/").text
+        self.assertIn('id="my-work"', page)
+        stats = re.findall(r"<b>(\d+)</b><span>([^<]+)</span>", page)
+        self.assertEqual(dict((label, int(n)) for n, label in stats),
+                         {"Assigned to me": 3, "Due within 7 days": 1, "Overdue": 1, "P1": 2})
+        self.assertIn("VLN-000001", page.split('id="my-work"')[1].split("</table>")[0])
+        self.assertNotIn("VLN-000004", page.split('id="my-work"')[1].split("</table>")[0])
+        self.assertIn("Nothing is assigned to you", login(self.app).get("/").text)
+        self.assertNotIn('id="my-work"', login(self.app, "viewer", "Viewer@123").get("/").text)
+
+    def test_empty_database_shows_empty_states(self):
+        c = login(self.app)
+        for url, text in (("/", "No active findings."), ("/intel/", "None of the CISA KEV CVEs are in your estate."),
+                          ("/remediation/", "No active findings for these filters."),
+                          ("/reports/executive", "No assets with active findings."),
+                          ("/notifications/", "all caught up")):
+            r = c.get(url)
+            self.assertEqual(r.status_code, 200, url)
+            self.assertIn(text, r.text, url)

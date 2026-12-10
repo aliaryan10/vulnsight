@@ -62,7 +62,7 @@
           <td class="text-3 small">{{ loop.index }}</td>
           <td class="title-cell" style="max-width:260px"><span class="t small">{{ r.title }}</span><span class="s">{{ r.hostname }} {{ ui.kev(r.is_kev) }}</span></td>
           <td class="small">{{ r.owner_role }}<div class="text-3">{{ r.exposure }} · {{ r.environment }}</div></td>
-          <td class="num-cell">{{ r.cvss_score }}</td><td class="num-cell"><span class="badge-x prio-{{ r.priority }}" data-tip="Risk score {{ '%.1f'|format(r.risk_score) }} · {{ prio_tip(r.priority) }}">{{ '%.1f'|format(r.risk_score) }}</span></td></tr>{% endfor %}</tbody></table>
+          <td class="num-cell">{{ r.cvss_score }}</td><td class="num-cell"><span class="badge-x prio-{{ r.priority }}" data-tip="Risk score {{ '%.1f'|format(r.risk_score) }} · {{ prio_tip(r.priority) }}">{{ '%.1f'|format(r.risk_score) }}</span></td></tr>{% else %}{{ ui.empty_row(5, 'No findings match.') }}{% endfor %}</tbody></table>
     </div>
     {% endfor %}
   </div>

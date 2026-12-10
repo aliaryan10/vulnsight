@@ -65,7 +65,7 @@
       <div class="table-wrap"><table class="table-x compact">
         <thead><tr><th>{{ ui.sort_link('Team', 'team', filters, workload_sort) }}</th><th class="num-cell">{{ ui.sort_link('Active', 'open', filters, workload_sort) }}</th><th class="num-cell">{{ ui.sort_link('P1', 'p1', filters, workload_sort) }}</th><th class="num-cell">{{ ui.sort_link('Overdue', 'overdue', filters, workload_sort) }}</th></tr></thead>
         <tbody>{% for w in workload %}<tr data-href="{{ url_for('findings.index', assignee='__none__' if w.team == 'Unassigned' else w.team, status='active') }}">
-          <td>{{ w.team }}</td><td class="num-cell">{{ w.open|num }}</td><td class="num-cell">{{ w.p1|num }}</td><td class="num-cell">{{ w.overdue|num }}</td></tr>{% endfor %}</tbody></table></div></div>
+          <td>{{ w.team }}</td><td class="num-cell">{{ w.open|num }}</td><td class="num-cell">{{ w.p1|num }}</td><td class="num-cell">{{ w.overdue|num }}</td></tr>{% else %}{{ ui.empty_row(4, 'No active findings for these filters.') }}{% endfor %}</tbody></table></div></div>
   </div>
 </div>
 {% endblock %}

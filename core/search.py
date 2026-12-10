@@ -339,6 +339,12 @@ def _team(v):
     return "f.assigned_to LIKE ?", [_like(v)]
 
 
+def _person(v):
+    if _norm(v) in {_norm(x) for x in ("none", "nobody", "unassigned", "no")}:
+        return "f.assignee IS NULL", []
+    return "f.assignee LIKE ?", [_like(v)]
+
+
 # ---- shared field definitions -----------------------------------------------------------------
 ENVIRONMENT = _choice("environment", "environment", list(ref.ENVIRONMENTS),
                       {"prod": "Production", "dr": "Disaster Recovery", "corp": "Corporate / End-User",
@@ -424,6 +430,7 @@ FINDINGS = {
     "kev": Field(_flag("kev", "f.is_kev = 1", "f.is_kev = 0"), "yes", "in the CISA KEV catalogue (yes / no)"),
     "port": Field(_numeric("port", "f.port", 0, 65535, integer=True, eg=(">1024", "8000..8999")), "443", "port number or range"),
     "team": Field(_team, "network", "assigned team contains (or none)"),
+    "person": Field(_person, "analyst", "person responsible (username, or none)"),
     "assigned": Field(_flag("assigned", "f.assigned_to IS NOT NULL", "f.assigned_to IS NULL"), "no",
                       "has a remediation team (yes / no)"),
     "due": Field(_date("due", "f.due_date"), "<2026-12-31", "SLA due date"),

@@ -58,6 +58,7 @@ def register_blueprints(app: Flask) -> None:
     from routes.findings import bp as findings_bp
     from routes.imports import bp as imports_bp
     from routes.intel import bp as intel_bp
+    from routes.notifications import bp as notifications_bp
     from routes.profile import bp as profile_bp
     from routes.remediation import bp as remediation_bp
     from routes.reports import bp as reports_bp
@@ -65,7 +66,7 @@ def register_blueprints(app: Flask) -> None:
     from routes.vulnerabilities import bp as vulns_bp
 
     for bp in (auth_bp, dashboard_bp, assets_bp, findings_bp, vulns_bp, remediation_bp,
-               imports_bp, intel_bp, reports_bp, admin_bp, profile_bp, saved_bp):
+               imports_bp, intel_bp, reports_bp, admin_bp, profile_bp, saved_bp, notifications_bp):
         app.register_blueprint(bp)
 
 
@@ -88,6 +89,19 @@ def register_template_helpers(app: Flask) -> None:
             g.prio_tips = {p: f"{p} · {PRIORITY_LABELS[p]}: {rng[p]}, fix within {sla[p]} days" for p in rng}
         return g.prio_tips
 
+    def notif_unread() -> int:
+        """Unread notifications of the signed-in user (reminders refreshed at most once a minute)."""
+        if not g.get("user"):
+            return 0
+        from core import notifications
+        try:
+            conn = database.get_db()
+            notifications.refresh(conn, g.user)
+            return notifications.unread(conn, g.user["username"])
+        except Exception:                        # noqa: BLE001 - the bell never breaks a page
+            app.logger.exception("notification count failed")
+            return 0
+
     def priority_tip(p) -> str:
         return priority_tips().get(p, "")
 
@@ -107,6 +121,7 @@ def register_template_helpers(app: Flask) -> None:
             "cache_time": database.cache_time,
             "search_help": search.help_rows,
             "prio_tip": priority_tip,
+            "notif_unread": notif_unread,
             "prio_tips": priority_tips,
             "saved_filters": saved_filters,
             "nav_counts": nav_counts() if g.get("user") else {},

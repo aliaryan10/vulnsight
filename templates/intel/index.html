@@ -42,7 +42,7 @@
       <td class="mono small fw-semibold">{{ k.cve_id }}</td><td class="title-cell"><span class="t">{{ k.title }}</span><span class="s">{{ k.vendor }} {{ k.product }}</span></td>
       <td>{{ ui.sev_from_cvss(k.cvss_score or 0) }}</td><td class="small">{{ '%.1f%%'|format(100 * k.epss) if k.epss is not none else '—' }}</td>
       <td class="small">{{ k.kev_date_added|date }}</td><td class="small">{% if k.kev_ransomware == 'Known' %}<span class="badge-x kev" data-tip="CISA: known to be used in ransomware campaigns">Known</span>{% else %}<span class="text-3">{{ k.kev_ransomware or 'Unknown' }}</span>{% endif %}</td>
-      <td class="num-cell">{{ k.open_findings|num }}</td><td class="num-cell">{{ k.affected_assets|num }}</td></tr>{% endfor %}</tbody></table></div></div>
+      <td class="num-cell">{{ k.open_findings|num }}</td><td class="num-cell">{{ k.affected_assets|num }}</td></tr>{% else %}{{ ui.empty_row(8, 'None of the CISA KEV CVEs are in your estate.') }}{% endfor %}</tbody></table></div></div>
 
 <div class="row g-3">
   <div class="col-xl-5">
@@ -51,11 +51,11 @@
         <tbody>{% for e in top_epss %}<tr data-href="{{ url_for('vulns.detail', vuln_id=e.id) }}">
           <td><span class="mono small fw-semibold">{{ e.cve_id }}</span> {{ ui.kev(e.in_kev) }}<div class="small text-3 text-truncate epss-title" title="{{ e.title }}">{{ e.title }}</div></td>
           <td class="fw-semibold">{{ '%.1f'|format(100 * e.epss) }}%<div class="small text-3 fw-normal">pct {{ (100 * (e.epss_percentile or 0))|round|int }}</div></td>
-          <td>{{ ui.sev_from_cvss(e.cvss_score or 0) }}</td><td class="num-cell">{{ e.open_findings|num }}</td></tr>{% endfor %}</tbody></table></div></div>
+          <td>{{ ui.sev_from_cvss(e.cvss_score or 0) }}</td><td class="num-cell">{{ e.open_findings|num }}</td></tr>{% else %}{{ ui.empty_row(4, 'No active findings on CVEs with an EPSS score.') }}{% endfor %}</tbody></table></div></div>
   </div>
   <div class="col-xl-4">
     <div class="card-x h-100"><div class="card-head"><div><h2>Top weaknesses (CWE)</h2><p class="hint">Active findings per weakness.</p></div></div>
-      <table class="table-x compact"><tbody>{% for c in cwe %}<tr data-href="{{ url_for('findings.index', q='cwe:' ~ c.cwe) }}"><td class="small"><span class="mono fw-semibold">{{ c.cwe }}</span>{% if c.cwe|cwe_label %} · {{ c.cwe|cwe_label }}{% endif %}</td><td class="num-cell">{{ (c.findings or 0)|num }}</td></tr>{% endfor %}</tbody></table></div>
+      <table class="table-x compact"><tbody>{% for c in cwe %}<tr data-href="{{ url_for('findings.index', q='cwe:' ~ c.cwe) }}"><td class="small"><span class="mono fw-semibold">{{ c.cwe }}</span>{% if c.cwe|cwe_label %} · {{ c.cwe|cwe_label }}{% endif %}</td><td class="num-cell">{{ (c.findings or 0)|num }}</td></tr>{% else %}{{ ui.empty_row(2, 'No weaknesses recorded yet.') }}{% endfor %}</tbody></table></div>
   </div>
   <div class="col-xl-3">
     <div class="card-x h-100"><div class="card-head"><h2>Awaiting NVD</h2></div>

@@ -1,0 +1,13 @@
+{# The bell's dropdown (loaded by app.js when the bell opens). #}
+<div class="bell-head"><b>Notifications</b>{% if unread %}<span class="text-3 small ms-1">{{ unread }} unread</span>
+  <form method="post" action="{{ url_for('notifications.mark_read') }}" class="ms-auto bell-readall"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-link btn-sm p-0">Mark all read</button></form>{% endif %}</div>
+{% if rows %}<div class="bell-list">{% for n in rows %}
+  <a class="bell-item {{ 'unread' if not n.read_at }}" href="{{ url_for('notifications.open_note', note_id=n.id) }}">
+    <i class="bi bi-{{ icons.get(n.kind, 'bell') }} k-{{ n.kind }}"></i>
+    <span class="flex-grow-1 min-w-0"><span class="d-block bell-title">{{ n.title }}</span>
+      {% if n.body %}<span class="d-block small text-3 text-truncate">{{ n.body }}</span>{% endif %}
+      <span class="d-block small text-3">{{ n.created_at|datetime }}</span></span></a>
+{% endfor %}</div>
+{% else %}<div class="empty py-4"><i class="bi bi-bell-slash"></i>You're all caught up.</div>{% endif %}
+<a class="bell-foot" href="{{ url_for('notifications.index') }}">See all notifications</a>

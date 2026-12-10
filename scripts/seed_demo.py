@@ -128,6 +128,34 @@ def load_kev(conn, data_dir, now: datetime) -> int:
     return len(cat["vulnerabilities"])
 
 
+def assign_people(conn, rng, now: datetime) -> None:
+    """Give the analyst and admin accounts their own share of the teams' active work (the
+    person responsible, next to the team), so My work and the bell reflect a working day."""
+    from core.notifications import notify
+    plan = (("analyst", ("Server Operations", "Application Security"), 160),
+            ("admin", ("Network Operations",), 40))
+    today = now.date().isoformat()
+    for user, teams, n in plan:
+        marks = ",".join("?" * len(teams))
+        # a realistic mix: mostly upcoming deadlines, some overdue, a few due in the next days
+        rows = conn.execute(f"""SELECT id FROM findings WHERE assigned_to IN ({marks}) AND assignee IS NULL
+                                 AND status IN ('Open', 'In Progress') ORDER BY (due_date < ?), priority, id""",
+                            (*teams, today)).fetchall()
+        ids = [r[0] for r in rows]
+        rng.shuffle(ids)
+        soon = [r[0] for r in conn.execute(f"""SELECT id FROM findings WHERE assigned_to IN ({marks})
+                    AND assignee IS NULL AND status IN ('Open', 'In Progress') AND due_date >= ?
+                    AND due_date <= date(?, '+3 day') ORDER BY id LIMIT 4""", (*teams, today, today))]
+        chosen = list(dict.fromkeys(soon + ids))[:n]
+        conn.executemany("UPDATE findings SET assignee = ? WHERE id = ?", [(user, i) for i in chosen])
+        for i in sorted(chosen)[-3:]:                 # the latest hand-overs are in the bell
+            title = conn.execute("SELECT v.title, f.priority FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id "
+                                 "WHERE f.id = ?", (i,)).fetchone()
+            notify(conn, user, "assigned", f"VLN-{i:06d} was assigned to you by "
+                   f"{'admin' if user != 'admin' else 'analyst'}", f"/findings/{i}", f"{title[1]} · {title[0]}",
+                   key=f"assigned:{i}:seed")
+
+
 def record_snapshot_feeds(conn, data_dir, kev_cat: dict, when: str) -> None:
     """The seeded intelligence comes from the bundled snapshots: record that on each feed card,
     with the snapshot's own dates, so the Threat Intelligence page tells the truth from day one."""
@@ -312,6 +340,7 @@ def seed(conn, config, as_of: str | datetime | None = None) -> str:
     n = risk_engine.score_findings(conn, refresh=True, commit=False)
     stats = simulate(conn, rng, now)
     add_services(conn)
+    assign_people(conn, rng, now)
     risk_engine.refresh_stats(conn)
     conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('baseline_scan_id', '1')")
     conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('data_as_of', ?)", (now.strftime("%Y-%m-%d"),))

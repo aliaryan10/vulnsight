@@ -93,13 +93,28 @@ def touch(conn, finding_ids) -> None:
     conn.commit()
 
 
-def assign(conn, finding_id: int, assignee: str, user: str) -> None:
-    conn.execute("UPDATE findings SET assigned_to = ?, updated_at = ? WHERE id = ?",
-                 (assignee or None, now_iso(), finding_id))
-    status = conn.execute("SELECT status FROM findings WHERE id = ?", (finding_id,)).fetchone()["status"]
-    _log(conn, finding_id, status, status, user, f"Assigned to {assignee or 'nobody'}")
+_KEEP = object()
+
+
+def assign(conn, finding_id: int, assignee: str, user: str, person=_KEEP, commit: bool = True) -> None:
+    """Set the remediation team (assignee) and, optionally, the named person responsible.
+    A person newly given the finding is notified (unless they assigned it to themselves)."""
+    row = conn.execute("SELECT f.status, f.assignee, v.title, f.priority FROM findings f "
+                       "JOIN vulnerabilities v ON v.id = f.vuln_id WHERE f.id = ?", (finding_id,)).fetchone()
+    if row is None:
+        raise WorkflowError("Finding not found.")
+    person = row["assignee"] if person is _KEEP else (person or None)
+    conn.execute("UPDATE findings SET assigned_to = ?, assignee = ?, updated_at = ? WHERE id = ?",
+                 (assignee or None, person, now_iso(), finding_id))
+    who = f"{assignee or 'no team'}" + (f" / {person}" if person else "")
+    _log(conn, finding_id, row["status"], row["status"], user, f"Assigned to {who}")
+    if person and person != row["assignee"] and person != user:
+        from .notifications import notify
+        notify(conn, person, "assigned", f"VLN-{finding_id:06d} was assigned to you by {user}",
+               f"/findings/{finding_id}", f"{row['priority']} · {row['title']}", key=f"assigned:{finding_id}:{now_iso()}")
     bump_data_version(conn)
-    conn.commit()
+    if commit:
+        conn.commit()
 
 
 def verify_finding(conn, finding_id: int, still_vulnerable: bool, user: str,

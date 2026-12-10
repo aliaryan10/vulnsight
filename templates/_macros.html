@@ -190,6 +190,10 @@
   {% endif %}
 {%- endmacro %}
 
+{% macro empty_row(cols, text, icon='inbox') -%}
+  <tr class="empty-row"><td colspan="{{ cols }}">{{ empty(text, icon) }}</td></tr>
+{%- endmacro %}
+
 {% macro empty(text, icon='inbox') -%}
   <div class="empty"><i class="bi bi-{{ icon }}"></i>{{ text }}</div>
 {%- endmacro %}

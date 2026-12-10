@@ -397,10 +397,24 @@ const VS = (() => {
     $$('form[data-confirm]').forEach(f => f.addEventListener('submit', (e) => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }));
     $$('[data-print]').forEach(b => b.addEventListener('click', () => window.print()));
     $$('select[data-autosubmit]').forEach(s => s.addEventListener('change', () => { const p = s.form.querySelector('input[name="page"]'); if (p) p.value = 1; s.form.submit(); }));
-    $$('form[data-busy]').forEach(f => f.addEventListener('submit', () => {
-      const b = f.querySelector('button[type="submit"], button:not([type])');
-      if (b) { b.disabled = true; b.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>${f.dataset.busy}`; }
-    }));
+    // every action button shows that it is working: posted forms get a spinner on the button that
+    // sent them (forms handled by fetch() cancel the event first and manage their own button)
+    document.addEventListener('submit', (e) => {
+      const f = e.target;
+      if (e.defaultPrevented || !(f instanceof HTMLFormElement) || f.hasAttribute('data-no-busy')) return;
+      if ((f.getAttribute('method') || 'get').toLowerCase() !== 'post' && !f.dataset.busy) return;
+      const b = e.submitter || f.querySelector('button[type="submit"], button:not([type])');
+      if (!b || b.disabled) return;
+      if (b.name) f.append(Object.assign(document.createElement('input'), { type: 'hidden', name: b.name, value: b.value }));
+      b.dataset.idle = b.innerHTML;
+      b.style.minWidth = `${b.offsetWidth}px`;
+      b.disabled = true;
+      b.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status"></span>${f.dataset.busy || 'Working…'}`;
+    });
+    // coming back with the browser's Back button: buttons are usable again
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) $$('button[data-idle]').forEach(b => { b.innerHTML = b.dataset.idle; b.disabled = false; delete b.dataset.idle; });
+    });
     // filter bars: choices are staged and run only on Apply; the button shows a dot while changes are pending
     $$('form.filter-bar').forEach(f => {
       f.addEventListener('change', (e) => {
@@ -438,6 +452,31 @@ const VS = (() => {
     if (window.bootstrap) $$('.side-link').forEach(el => new bootstrap.Tooltip(el, { trigger: 'hover',
       title: () => document.body.classList.contains('sb-collapsed') ? el.getAttribute('title') || el.textContent.trim() : '' }));
     setTimeout(() => $$('.flash-stack .alert-success, .flash-stack .alert-info').forEach(a => a.remove()), 7000);
+    // notifications bell: the list is loaded each time it opens
+    const bell = $('#bell');
+    if (bell) {
+      const btn = $('[data-menu]', bell), menu = $('.bell-menu', bell);
+      const setCount = (n) => {
+        let badge = $('.bell-count', btn);
+        if (!n) { badge?.remove(); btn.setAttribute('aria-label', 'Notifications'); return; }
+        if (!badge) { badge = document.createElement('span'); badge.className = 'bell-count'; btn.append(badge); }
+        badge.textContent = n > 99 ? '99+' : n;
+        btn.setAttribute('aria-label', `Notifications: ${n} unread`);
+      };
+      const load = () => fetch(btn.dataset.menu, { headers: { Accept: 'text/html' } }).then(r => r.text()).then(html => {
+        menu.innerHTML = html;
+        const m = html.match(/(\d+) unread/); setCount(m ? +m[1] : 0);
+      }).catch(() => { menu.innerHTML = '<div class="bell-loading">Notifications could not be loaded.</div>'; });
+      bell.addEventListener('show.bs.dropdown', load);
+      menu.addEventListener('submit', (e) => {
+        const f = e.target.closest('.bell-readall');
+        if (!f) return;
+        e.preventDefault();
+        fetch(f.action, { method: 'POST', body: new FormData(f), headers: { Accept: 'application/json' } })
+          .then(r => r.json()).then(j => { setCount(j.unread); toast(`${j.marked} notification${j.marked === 1 ? '' : 's'} marked read.`, 'success'); load(); })
+          .catch(() => toast('Could not mark notifications read.', 'danger'));
+      });
+    }
     initFeeds();
   }
 

@@ -83,6 +83,14 @@
         {% if can('analyst') %}
         <a class="btn btn-primary btn-sm d-none d-lg-inline-flex align-items-center gap-1" href="{{ url_for('imports.index') }}"><i class="bi bi-upload"></i>Import scan</a>
         {% endif %}
+        {% set unread = notif_unread() %}
+        <div class="dropdown" id="bell">
+          <button class="icon-btn position-relative" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+                  title="Notifications" aria-label="Notifications{{ ': ' ~ unread ~ ' unread' if unread }}" data-menu="{{ url_for('notifications.menu') }}">
+            <i class="bi bi-bell"></i>{% if unread %}<span class="bell-count">{{ unread if unread < 100 else '99+' }}</span>{% endif %}
+          </button>
+          <div class="dropdown-menu dropdown-menu-end bell-menu p-0"><div class="bell-loading"><span class="spinner-border spinner-border-sm me-2"></span>Loading…</div></div>
+        </div>
         <button class="icon-btn" id="themeToggle" type="button" title="Switch light / dark theme" aria-label="Switch theme">
           <i class="bi bi-moon-stars theme-light-only"></i><i class="bi bi-sun theme-dark-only"></i>
         </button>

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+{% call ui.page_head('Notifications', 'Assignments, SLA deadlines, risk acceptances and finished refreshes that concern you.') %}
+  {% if unread %}<form method="post" action="{{ url_for('notifications.mark_read') }}" data-busy="Marking…">{{ ui.csrf() }}
+    <button class="btn btn-ghost btn-sm" type="submit"><i class="bi bi-check2-all me-1"></i>Mark all read</button></form>{% endif %}
+{% endcall %}
+<div class="card-x">
+  {% if rows %}<div class="bell-list bell-page">{% for n in rows %}
+    <a class="bell-item {{ 'unread' if not n.read_at }}" href="{{ url_for('notifications.open_note', note_id=n.id) }}">
+      <i class="bi bi-{{ icons.get(n.kind, 'bell') }} k-{{ n.kind }}"></i>
+      <span class="flex-grow-1 min-w-0"><span class="d-block bell-title">{{ n.title }}</span>
+        {% if n.body %}<span class="d-block small text-3">{{ n.body }}</span>{% endif %}</span>
+      <span class="small text-3 text-nowrap">{{ n.created_at|datetime }}</span></a>
+  {% endfor %}</div>
+  {% else %}{{ ui.empty("You're all caught up: nothing needs your attention.", 'bell-slash') }}{% endif %}
+</div>
+{% endblock %}
