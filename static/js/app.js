@@ -64,8 +64,13 @@ const VS = (() => {
     Object.assign(Chart.defaults.plugins.tooltip, {
       backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, padding: 10, titleColor: c.text,
       bodyColor: c.text2, cornerRadius: 8, boxPadding: 4, usePointStyle: true,
-      callbacks: { label: (ctx) => ` ${ctx.dataset.label || ctx.label}: ${fmt(ctx.parsed.y ?? ctx.parsed.x ?? ctx.parsed)}` },
     });
+    // Only override `label`: replacing the whole callbacks object drops Chart.js's other default
+    // callbacks (title, footer, ...) and every hover then throws.
+    Chart.defaults.plugins.tooltip.callbacks.label = (ctx) => {
+      const p = ctx.parsed, v = (p && typeof p === 'object') ? (ctx.chart.options.indexAxis === 'y' ? p.x : p.y) : p;
+      return ` ${ctx.dataset.label || ctx.label}: ${fmt(v)}`;
+    };
     Chart.defaults.elements.bar.borderRadius = 4;
     Chart.defaults.elements.line.borderWidth = 2;
   }
