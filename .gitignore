@@ -11,3 +11,6 @@ data/vulnerabilities.csv
 data/findings.csv
 data/scans.csv
 *.xlsx
+
+# Local dev server output
+*.log
