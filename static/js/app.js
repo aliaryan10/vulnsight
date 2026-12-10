@@ -185,10 +185,12 @@ const VS = (() => {
 
   // ---- 3. Tables & bulk edit -------------------------------------------------
   function initTables() {
-    $$('tr[data-href]').forEach(tr => tr.addEventListener('click', (e) => {
-      if (e.target.closest('a, button, input, select, label, form')) return;
+    // delegated, so rows that arrive later (a refreshed card) are clickable too
+    document.addEventListener('click', (e) => {
+      const tr = e.target.closest && e.target.closest('tr[data-href]');
+      if (!tr || e.target.closest('a, button, input, select, label, form')) return;
       if (e.ctrlKey || e.metaKey) window.open(tr.dataset.href); else location.href = tr.dataset.href;
-    }));
+    });
     const all = $('#selectAll'), bar = $('#bulkBar');
     if (!all || !bar) return;
     const boxes = () => $$('input.row-check');
@@ -435,13 +437,61 @@ const VS = (() => {
     if (window.bootstrap) $$('.side-link').forEach(el => new bootstrap.Tooltip(el, { trigger: 'hover',
       title: () => document.body.classList.contains('sb-collapsed') ? el.getAttribute('title') || el.textContent.trim() : '' }));
     setTimeout(() => $$('.flash-stack .alert-success, .flash-stack .alert-info').forEach(a => a.remove()), 7000);
-    // background feed refreshes: poll until they finish, then reload to show the result
-    if ($('.job-state[data-running]')) {
-      const poll = () => fetch('/intel/status', { headers: { Accept: 'application/json' } })
-        .then(r => r.json()).then(s => Object.values(s).some(j => j.running) ? setTimeout(poll, 4000) : location.reload())
-        .catch(() => setTimeout(poll, 8000));
-      setTimeout(poll, 4000);
-    }
+    initFeeds();
+  }
+
+  // ---- 8. Threat intelligence refreshes ------------------------------------------
+  // A refresh button posts in the background; the card shows a spinner while the job runs and
+  // the cards (and the tables under them) are replaced with the result when it finishes.
+  function initFeeds() {
+    const page = $('#intelPage');
+    if (!page) return;
+    let polling = false;
+    const swap = () => fetch(location.pathname, { headers: { Accept: 'text/html' } })
+      .then(r => r.text()).then(html => {
+        const fresh = new DOMParser().parseFromString(html, 'text/html').querySelector('#intelPage');
+        if (fresh) page.replaceChildren(...fresh.childNodes);
+      });
+    const poll = (watch) => {
+      polling = true;
+      fetch('/intel/status', { headers: { Accept: 'application/json' } }).then(r => r.json()).then(s => {
+        if (Object.values(s).some(j => j.running)) { setTimeout(() => poll(watch), 2500); return; }
+        polling = false;
+        swap().then(() => watch.forEach(name => {
+          const j = s[name] || {};
+          if (j.state === 'failed') toast(j.message || 'The refresh failed.', 'danger');
+          else if (j.state === 'done') toast(j.message, 'success');
+        }));
+      }).catch(() => setTimeout(() => poll(watch), 6000));
+    };
+    page.addEventListener('submit', (e) => {
+      const form = e.target.closest('form.feed-form');
+      if (!form) return;
+      e.preventDefault();
+      const body = new FormData(form);
+      if (e.submitter && e.submitter.name) body.append(e.submitter.name, e.submitter.value);
+      const card = form.closest('.feed-card'), name = card.dataset.feed;
+      const btn = e.submitter || $('button', form);
+      $$('button', form).forEach(b => (b.disabled = true));
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Starting…';
+      fetch(form.action, { method: 'POST', body, headers: { Accept: 'application/json' } })
+        .then(r => r.json().then(j => ({ ok: r.ok, j })))
+        .then(({ ok, j }) => {
+          toast(j.message, ok ? 'info' : 'warning');
+          const run = document.createElement('div');
+          run.className = 'small mb-2 job-state'; run.dataset.running = '1'; run.dataset.job = name;
+          run.setAttribute('role', 'status');
+          run.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Refreshing…';
+          const state = $('.job-state, .no-run', card);
+          if (state) state.replaceWith(run); else form.before(run);
+          btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Running…';
+          const watch = [...new Set([name, ...$$('.job-state[data-running]', page).map(el => el.dataset.job)])];
+          if (!polling) setTimeout(() => poll(watch), 600);
+        })
+        .catch(() => { toast('The refresh could not be started.', 'danger'); swap(); });
+    });
+    const running = $$('.job-state[data-running]', page).map(el => el.dataset.job);
+    if (running.length) setTimeout(() => poll(running), 2500);
   }
 
   document.addEventListener('DOMContentLoaded', () => {

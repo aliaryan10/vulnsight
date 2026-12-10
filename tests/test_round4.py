@@ -325,3 +325,165 @@ class SearchFieldTests(unittest.TestCase):
         top = self.c.get("/").text
         for name in search.ALL_FIELDS:
             self.assertIn(f'data-insert="{name}:', top, name)
+
+
+def seed_intel(app):
+    """Three catalogue CVEs with one open finding each, as a scan would have left them."""
+    from core import risk_engine
+    conn = database.connect(app.config["DATABASE"])
+    conn.execute("""INSERT INTO assets (asset_tag, hostname, ip_address, asset_type, device_class, operating_system,
+                    environment, criticality, data_sensitivity, exposure) VALUES
+                    ('AST-1', 'dc-01', '10.0.0.1', 'Domain Controller', 'Server', 'Windows Server 2019',
+                     'Production', 4, 'Restricted', 'Internal')""")
+    for cve in ("CVE-2020-1472", "CVE-2021-30858", "CVE-2026-20671"):
+        conn.execute("""INSERT INTO vulnerabilities (vuln_ref, cve_id, title, cvss_score, severity, source, intel_status)
+                        VALUES (?, ?, ?, 5.0, 'Medium', 'NVD', 'Pending')""", (cve, cve, cve))
+        conn.execute("""INSERT INTO findings (asset_id, vuln_id, port, status, first_seen)
+                        VALUES (1, (SELECT id FROM vulnerabilities WHERE cve_id = ?), 0, 'Open', '2026-12-01 10:00:00')""",
+                     (cve,))
+    risk_engine.score_findings(conn, refresh=True)
+    conn.commit()
+    conn.close()
+
+
+class ThreatIntelTests(unittest.TestCase):
+    """Feed cards: sync time, source, loaded / changed / rescored, result; NVD update check;
+    full KEV catalogue with ransomware use; EPSS snapshot dates; CWE names."""
+
+    def setUp(self):
+        self.app, self.tmp = make_app(FEEDS_ONLINE=False)
+        seed_intel(self.app)
+        self.c = login(self.app, "analyst", "Analyst@123")
+        self.conn = database.connect(self.app.config["DATABASE"])
+
+    def tearDown(self):
+        self.conn.close()
+        self.tmp.cleanup()
+
+    def post(self, url, json=True):
+        headers = {"Accept": "application/json"} if json else {}
+        return self.c.post(url, data={"csrf_token": csrf(self.c, "/intel/")}, headers=headers)
+
+    def feed(self, name):
+        from core.enrichment import feed_status
+        return feed_status(self.conn, name)
+
+    def test_snapshots_are_complete(self):
+        import json
+        kev = json.load(open(os.path.join(DATA, "kev_snapshot.json"), encoding="utf-8"))
+        self.assertGreater(len(kev["vulnerabilities"]), 1000)          # the full CISA catalogue
+        self.assertEqual(kev["count"], len(kev["vulnerabilities"]))
+        self.assertTrue(all(v.get("knownRansomwareCampaignUse") in ("Known", "Unknown") for v in kev["vulnerabilities"]))
+        epss = json.load(open(os.path.join(DATA, "epss_snapshot.json"), encoding="utf-8"))
+        self.assertRegex(epss["model_date"], r"^\d{4}-\d{2}-\d{2}$")
+        cat = json.load(open(os.path.join(DATA, "cve_catalog.json"), encoding="utf-8"))
+        self.assertTrue({c["cve_id"] for c in cat} <= set(epss["scores"]))
+
+    def test_kev_sync_records_ransomware_and_card_statistics(self):
+        r = self.post("/intel/sync-kev")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.get_json()["started"])
+        f = self.feed("kev")
+        self.assertEqual(f["live"], 0)                                 # FEEDS_ONLINE=0: snapshot only
+        self.assertIn("offline snapshot", f["source"])
+        self.assertGreater(f["loaded"], 1000)
+        self.assertEqual(f["changed"], 2)                              # Zerologon and the WebKit CVE
+        self.assertEqual(f["rescored"], 2)
+        self.assertIn("2 in your catalogue", f["result"])
+        self.assertEqual(self.conn.execute("SELECT kev_ransomware FROM vulnerabilities WHERE cve_id = 'CVE-2020-1472'")
+                         .fetchone()[0], "Known")
+        page = self.c.get("/intel/").text
+        self.assertIn("Offline snapshot", page)
+        self.assertIn('data-tip="CISA: known to be used in ransomware campaigns">Known', page)
+        # a second run changes nothing and says so
+        self.post("/intel/sync-kev")
+        self.assertEqual((self.feed("kev")["changed"], self.feed("kev")["rescored"]), (0, 0))
+
+    def test_epss_uses_the_snapshot_model_date(self):
+        self.post("/intel/sync-epss")
+        f = self.feed("epss")
+        self.assertEqual((f["loaded"] >= 3, f["changed"], f["rescored"]), (True, 3, 3))
+        self.assertRegex(f["result"], r"EPSS model of \d{4}-\d{2}-\d{2}")
+        self.assertRegex(f["synced"], r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}")
+        dates = {r[0] for r in self.conn.execute("SELECT epss_date FROM vulnerabilities")}
+        self.assertTrue(all(re.match(r"^\d{4}-\d{2}-\d{2}$", d) for d in dates), dates)
+        self.assertNotIn("not synced", self.c.get("/intel/").text)
+
+    def test_nvd_update_check_offline(self):
+        self.post("/intel/sync-nvd")                                   # enrich the three pending CVEs first
+        self.assertEqual(self.feed("nvd")["changed"], 3)
+        self.post("/intel/check-nvd-updates")
+        f = self.feed("nvd_updates")
+        self.assertEqual(f["changed"], 0)
+        self.assertRegex(f["result"], r"^All 3 CVEs are up to date\. .*0 changed")
+        # NVD re-scored a CVE after it was loaded: the check finds it, updates CVSS and rescores
+        self.conn.execute("UPDATE vulnerabilities SET cvss_score = 1.0, nvd_modified = '2020-01-01' "
+                          "WHERE cve_id = 'CVE-2020-1472'")
+        self.conn.commit()
+        self.post("/intel/check-nvd-updates")
+        f = self.feed("nvd_updates")
+        self.assertEqual((f["loaded"], f["changed"], f["rescored"]), (1, 1, 1))
+        self.assertIn("1 changed", f["result"])
+        row = self.conn.execute("SELECT v.cvss_score, f.cvss_score FROM vulnerabilities v JOIN findings f "
+                                "ON f.vuln_id = v.id WHERE v.cve_id = 'CVE-2020-1472'").fetchone()
+        self.assertNotEqual(row[0], 1.0)
+        self.assertEqual(row[1], row[0])                               # the finding was rescored with it
+
+    def test_nvd_update_check_asks_for_the_modified_window(self):
+        from datetime import datetime, timedelta, timezone
+        from core import enrichment
+        urls = []
+
+        def fake(url, timeout, headers=None):
+            urls.append(url)
+            return {"totalResults": 1, "vulnerabilities": [{"cve": {
+                "id": "CVE-2020-1472", "lastModified": "2026-12-01T00:00:00.000",
+                "descriptions": [{"lang": "en", "value": "Netlogon elevation of privilege."}],
+                "metrics": {"cvssMetricV31": [{"source": "nvd@nist.gov", "type": "Primary", "cvssData": {
+                    "baseScore": 10.0, "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"}}]},
+                "weaknesses": [{"source": "nvd@nist.gov", "description": [{"lang": "en", "value": "CWE-330"}]}]}},
+                {"cve": {"id": "CVE-1999-0001"}}]}
+        orig = enrichment._fetch_json
+        enrichment._fetch_json = fake
+        try:
+            now = datetime(2026, 12, 10, 12, tzinfo=timezone.utc)
+            with self.app.app_context():
+                out = enrichment.check_nvd_updates(self.conn, self.app.config, online=True, now=now)
+        finally:
+            enrichment._fetch_json = orig
+        self.assertIn("lastModStartDate=2026-08-12T12%3A00%3A00.000Z", urls[0])   # 120 days back at most
+        self.assertIn("lastModEndDate=2026-12-10T12%3A00%3A00.000Z", urls[0])
+        self.assertEqual((out["modified"], out["changed"], out["rescored"]), (1, 1, 1))   # CVE-1999-0001 is not ours
+        v = self.conn.execute("SELECT cvss_score, cwe, cvss_origin FROM vulnerabilities WHERE cve_id = 'CVE-2020-1472'").fetchone()
+        self.assertEqual(tuple(v), (10.0, "CWE-330", "NIST"))
+        self.assertEqual(self.feed("nvd_updates")["live"], 1)
+        self.assertEqual(self.conn.execute("SELECT value FROM settings WHERE key = 'nvd_last_check'").fetchone()[0],
+                         "2026-12-10 12:00:00")
+
+    def test_feed_cards_fragment_and_plain_form_post(self):
+        r = self.c.post("/intel/sync-kev", data={"csrf_token": csrf(self.c, "/intel/")})
+        self.assertEqual(r.status_code, 302)                           # no JavaScript: back to the page
+        frag = self.c.get("/intel/feeds").text
+        self.assertEqual(frag.count('class="card-x card-body-x h-100 d-flex flex-column feed-card"'), 4)
+        for label in ("Last sync", "Source", "Records loaded", "Records changed", "Findings rescored"):
+            self.assertEqual(frag.count(f"<dt>{label}</dt>"), 4, label)
+        self.assertIn("known-exploited CVEs loaded", frag)
+        self.assertIn("No run yet.", frag)
+        status = self.c.get("/intel/status").get_json()
+        self.assertEqual(set(status), {"kev", "epss", "nvd", "nvd_updates"})
+
+    def test_viewer_sees_cards_without_buttons(self):
+        v = login(self.app, "viewer", "Viewer@123")
+        page = v.get("/intel/").text
+        self.assertIn("feed-card", page)
+        self.assertNotIn("Check for updates", page)
+        self.assertEqual(v.post("/intel/check-nvd-updates", data={"csrf_token": csrf(v, "/intel/")}).status_code, 403)
+
+    def test_cwe_names_and_epss_table_layout(self):
+        self.post("/intel/sync-nvd")
+        self.conn.execute("UPDATE vulnerabilities SET cwe = 'CWE-79', open_findings = 1")
+        self.conn.execute("UPDATE vulnerabilities SET epss = 0.5")
+        self.conn.commit()
+        page = self.c.get("/intel/").text
+        self.assertIn("CWE-79</span> · Cross-site Scripting", page)
+        self.assertIn('<div class="table-wrap"><table class="table-x compact epss-table">', page)

@@ -1,0 +1,27 @@
+{# Feed cards of the Threat Intelligence page; also served alone by /intel/feeds so a finished
+   refresh can replace them in place. #}
+{% import "_macros.html" as ui with context %}
+<div class="row g-3 mb-3" id="feedCards">
+  {% for c in cards %}{% set f, j = c.feed, c.job %}
+  <div class="col-md-6 col-xxl-3"><div class="card-x card-body-x h-100 d-flex flex-column feed-card" data-feed="{{ c.key }}">
+    <div class="d-flex align-items-center gap-2 mb-1"><i class="bi bi-{{ c.icon }} fs-5" style="color:var(--accent)"></i><b>{{ c.title }}</b>
+      {% if f.source %}<span class="badge-x ms-auto {{ 'src-live' if f.live else 'src-offline' }}" data-tip="{{ f.source }}">{{ 'Live API' if f.live else 'Offline snapshot' }}</span>{% endif %}</div>
+    <div class="small text-3 mb-2">{{ c.about }}</div>
+    <dl class="feed-stats">
+      <dt>Last sync</dt><dd>{{ f.synced|datetime if f.synced else 'Never' }}</dd>
+      <dt>Source</dt><dd class="text-truncate" title="{{ f.source or '' }}">{{ f.source or '—' }}</dd>
+      <dt>Records loaded</dt><dd>{{ f.loaded|num if f.loaded is not none else '—' }}</dd>
+      <dt>Records changed</dt><dd>{{ f.changed|num if f.changed is not none else '—' }}</dd>
+      <dt>Findings rescored</dt><dd>{{ f.rescored|num if f.rescored is not none else '—' }}</dd>
+    </dl>
+    {% if j.running %}<div class="small mb-2 job-state" data-job="{{ c.key }}" data-running="1" role="status"><span class="spinner-border spinner-border-sm me-1"></span>Refreshing since {{ j.started|datetime }}…</div>
+    {% elif j.state == 'failed' %}<div class="small mb-2 job-state text-danger" data-job="{{ c.key }}" role="status"><i class="bi bi-x-circle me-1"></i>Last run failed {{ j.finished|datetime }}: {{ j.message }}</div>
+    {% elif f.result %}<div class="small mb-2 job-state feed-result" data-job="{{ c.key }}" role="status"><i class="bi bi-check2-circle me-1"></i>{{ f.result }}</div>
+    {% else %}<div class="small mb-2 text-3 no-run">No run yet.</div>{% endif %}
+    {% if c.key == 'nvd' %}<div class="small text-3 mb-2">{{ 'API key set' if has_key else 'No API key: NVD allows about 5 requests per 30 seconds.' }}</div>{% endif %}
+    {% if can('analyst') %}<form method="post" action="{{ url_for(c.endpoint) }}" class="mt-auto d-flex flex-wrap gap-2 feed-form">{{ ui.csrf() }}
+      <button class="btn btn-primary btn-sm" {{ 'disabled' if j.running }}><i class="bi bi-arrow-repeat me-1"></i>{{ c.button }}</button>
+      <button class="btn btn-ghost btn-sm" name="offline" value="1" {{ 'disabled' if j.running }} title="Use the bundled snapshot instead of the internet">Offline snapshot</button></form>{% endif %}
+  </div></div>
+  {% endfor %}
+</div>

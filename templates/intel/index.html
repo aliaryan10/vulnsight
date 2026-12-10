@@ -1,27 +1,10 @@
 {% extends "base.html" %}
 {% import "_macros.html" as ui with context %}
 {% block title %}Threat Intelligence{% endblock %}
-{% block content %}
+{% block content %}<div id="intelPage">
 {{ ui.page_head('Threat intelligence', 'Three public feeds drive the exploitation component of the risk score: NVD (descriptions, CVSS, CWE), FIRST EPSS (probability of exploitation) and CISA KEV (exploited in the wild).') }}
 
-<div class="row g-3 mb-3">
-  {% set feed_cards = [
-    ('CISA KEV', 'fire', feeds.kev_last_sync, (feeds.kev_source or 'not synced') ~ (' · ' ~ feeds.kev_catalog_size ~ ' entries' if feeds.kev_catalog_size else ''), 'intel.kev', 'Sync KEV', 'kev'),
-    ('FIRST EPSS', 'graph-up', feeds.epss_last_sync, feeds.epss_source or 'not synced', 'intel.epss', 'Refresh EPSS', 'epss'),
-    ('NVD CVE API 2.0', 'database-check', feeds.nvd_last_sync, (cov.vulns.enriched|num) ~ ' CVEs enriched · ' ~ ('API key set' if has_key else 'no API key (slower rate limit)'), 'intel.nvd', 'Enrich pending CVEs', 'nvd')] %}
-  {% for name, icon, last, note, endpoint, btn, key in feed_cards %}{% set j = job[key] %}
-  <div class="col-lg-4"><div class="card-x card-body-x h-100 d-flex flex-column">
-    <div class="d-flex align-items-center gap-2 mb-1"><i class="bi bi-{{ icon }} fs-5" style="color:var(--accent)"></i><b>{{ name }}</b></div>
-    <div class="small text-2">Last sync: {{ last|datetime if last else 'never' }}</div>
-    <div class="small text-3 {{ 'mb-2' if j.state else 'mb-3' }}">{{ note }}</div>
-    {% if j.running %}<div class="small mb-3 job-state" data-job="{{ key }}" data-running="1"><span class="spinner-border spinner-border-sm me-1" role="status"></span>Refreshing in the background since {{ j.started|datetime }}…</div>
-    {% elif j.state %}<div class="small mb-3 job-state text-{{ 'danger' if j.state == 'failed' else '2' }}" data-job="{{ key }}"><i class="bi bi-{{ 'x-circle' if j.state == 'failed' else 'check2-circle' }} me-1"></i>Last run {{ j.finished|datetime if j.finished else '' }}: {{ j.message }}</div>{% endif %}
-    {% if can('analyst') %}<form method="post" action="{{ url_for(endpoint) }}" class="mt-auto d-flex gap-2">{{ ui.csrf() }}
-      <button class="btn btn-primary btn-sm" {{ 'disabled' if j.running }}><i class="bi bi-arrow-repeat me-1"></i>{{ btn }}</button>
-      <button class="btn btn-ghost btn-sm" name="offline" value="1" {{ 'disabled' if j.running }} title="Use the bundled snapshot instead of the internet">Offline snapshot</button></form>{% endif %}
-  </div></div>
-  {% endfor %}
-</div>
+{% include "intel/_feeds.html" %}
 
 <div class="row g-3 mb-3">
   <div class="col-xl-4">
@@ -52,27 +35,27 @@
   </div>
 </div>
 
-<div class="card-x mb-3"><div class="card-head"><div><h2>CISA Known Exploited Vulnerabilities in the estate</h2><p class="hint">{{ kev_rows|length }} KEV CVEs in the catalogue, most widespread first.</p></div></div>
+<div class="card-x mb-3"><div class="card-head"><div><h2>CISA Known Exploited Vulnerabilities in the estate</h2><p class="hint">{{ kev_rows|length }} of the {{ kev_size|num }} CVEs in the CISA catalogue are in your estate, most widespread first; {{ ransomware }} are known to be used in ransomware campaigns.</p></div></div>
   <div class="table-wrap table-scroll"><table class="table-x compact">
     <thead><tr><th>CVE</th><th>Name</th><th>CVSS</th><th>EPSS</th><th>Added</th><th>Ransomware</th><th class="num-cell">Active findings</th><th class="num-cell">Assets</th></tr></thead>
     <tbody>{% for k in kev_rows %}<tr data-href="{{ url_for('vulns.detail', vuln_id=k.id) }}">
       <td class="mono small fw-semibold">{{ k.cve_id }}</td><td class="title-cell"><span class="t">{{ k.title }}</span><span class="s">{{ k.vendor }} {{ k.product }}</span></td>
       <td>{{ ui.sev_from_cvss(k.cvss_score or 0) }}</td><td class="small">{{ '%.1f%%'|format(100 * k.epss) if k.epss is not none else '—' }}</td>
-      <td class="small">{{ k.kev_date_added|date }}</td><td class="small">{{ k.kev_ransomware or '—' }}</td>
+      <td class="small">{{ k.kev_date_added|date }}</td><td class="small">{% if k.kev_ransomware == 'Known' %}<span class="badge-x kev" data-tip="CISA: known to be used in ransomware campaigns">Known</span>{% else %}<span class="text-3">{{ k.kev_ransomware or 'Unknown' }}</span>{% endif %}</td>
       <td class="num-cell">{{ k.open_findings|num }}</td><td class="num-cell">{{ k.affected_assets|num }}</td></tr>{% endfor %}</tbody></table></div></div>
 
 <div class="row g-3">
-  <div class="col-xl-6">
+  <div class="col-xl-5">
     <div class="card-x h-100"><div class="card-head"><div><h2>Highest EPSS with active findings</h2><p class="hint">Most likely to be exploited in the next 30 days.</p></div></div>
-      <table class="table-x compact"><thead><tr><th>CVE</th><th>EPSS</th><th>CVSS</th><th class="num-cell">Findings</th></tr></thead>
+      <div class="table-wrap"><table class="table-x compact epss-table"><thead><tr><th>CVE</th><th>EPSS</th><th>CVSS</th><th class="num-cell">Findings</th></tr></thead>
         <tbody>{% for e in top_epss %}<tr data-href="{{ url_for('vulns.detail', vuln_id=e.id) }}">
-          <td><span class="mono small fw-semibold">{{ e.cve_id }}</span> {{ ui.kev(e.in_kev) }}<div class="small text-3 text-truncate" style="max-width:340px">{{ e.title }}</div></td>
+          <td><span class="mono small fw-semibold">{{ e.cve_id }}</span> {{ ui.kev(e.in_kev) }}<div class="small text-3 text-truncate epss-title" title="{{ e.title }}">{{ e.title }}</div></td>
           <td class="fw-semibold">{{ '%.1f'|format(100 * e.epss) }}%<div class="small text-3 fw-normal">pct {{ (100 * (e.epss_percentile or 0))|round|int }}</div></td>
-          <td>{{ ui.sev_from_cvss(e.cvss_score or 0) }}</td><td class="num-cell">{{ e.open_findings|num }}</td></tr>{% endfor %}</tbody></table></div>
+          <td>{{ ui.sev_from_cvss(e.cvss_score or 0) }}</td><td class="num-cell">{{ e.open_findings|num }}</td></tr>{% endfor %}</tbody></table></div></div>
   </div>
-  <div class="col-xl-3">
-    <div class="card-x h-100"><div class="card-head"><h2>Top weaknesses (CWE)</h2></div>
-      <table class="table-x compact"><tbody>{% for c in cwe %}<tr data-href="{{ url_for('findings.index', q=c.cwe) }}"><td class="mono small">{{ c.cwe }}</td><td class="num-cell">{{ (c.findings or 0)|num }}</td></tr>{% endfor %}</tbody></table></div>
+  <div class="col-xl-4">
+    <div class="card-x h-100"><div class="card-head"><div><h2>Top weaknesses (CWE)</h2><p class="hint">Active findings per weakness.</p></div></div>
+      <table class="table-x compact"><tbody>{% for c in cwe %}<tr data-href="{{ url_for('findings.index', q='cwe:' ~ c.cwe) }}"><td class="small"><span class="mono fw-semibold">{{ c.cwe }}</span>{% if c.cwe|cwe_label %} · {{ c.cwe|cwe_label }}{% endif %}</td><td class="num-cell">{{ (c.findings or 0)|num }}</td></tr>{% endfor %}</tbody></table></div>
   </div>
   <div class="col-xl-3">
     <div class="card-x h-100"><div class="card-head"><h2>Awaiting NVD</h2></div>
@@ -80,4 +63,4 @@
       {% else %}{{ ui.empty('Every CVE is enriched.', 'check2-circle') }}{% endif %}</div>
   </div>
 </div>
-{% endblock %}
+</div>{% endblock %}

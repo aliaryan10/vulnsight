@@ -454,3 +454,13 @@ body.sb-collapsed .side-link .count.warn { background: #fbbf24; }
 .comment + .comment { border-top: 1px solid var(--border); padding-top: 12px; }
 .search-note .search-error { color: var(--critical-text); font-weight: 500; margin-top: 2px; }
 .search-help-list { max-height: 360px; }
+
+/* Threat intelligence feed cards */
+.feed-stats { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0 0 10px; font-size: 12.5px; }
+.feed-stats dt { color: var(--text-3); font-weight: 500; }
+.feed-stats dd { margin: 0; color: var(--text); text-align: right; min-width: 0; font-variant-numeric: tabular-nums; }
+.feed-result { color: var(--text-2); }
+.src-live { background: var(--good-soft); color: var(--good-text); }
+.src-offline { background: var(--surface-3); color: var(--text-2); }
+.epss-table .epss-title { max-width: 100%; }
+.epss-table td:first-child { max-width: 0; width: 60%; }

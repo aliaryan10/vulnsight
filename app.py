@@ -137,6 +137,12 @@ def register_template_helpers(app: Flask) -> None:
         dt = timeutil.to_local(value)
         return dt.strftime("%d %b %Y, %H:%M") if dt else value
 
+    @app.template_filter("cwe_label")
+    def cwe_label(cwe):
+        """CWE-79 -> 'Cross-site Scripting' (short name from the MITRE CWE list)."""
+        from core.enrichment import cwe_names, cwe_short
+        return cwe_short(cwe_names(app.config["DATA_DIR"]).get(cwe or ""))
+
     @app.template_filter("slug")
     def slug(value):
         return "".join(c if c.isalnum() else "-" for c in str(value or "").lower()).strip("-")

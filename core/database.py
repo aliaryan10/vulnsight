@@ -72,7 +72,10 @@ MIGRATIONS = [("assets", "last_discovered", "TEXT"),
               ("users", "password_changed_at", "TEXT"),
               # risk acceptance: set while an approved exception is in force
               ("findings", "exception_id", "INTEGER"),
-              ("findings", "exception_until", "TEXT")]
+              ("findings", "exception_until", "TEXT"),
+              # NVD: lastModified of the record applied, and whether the CVSS score is NIST's or the CNA's
+              ("vulnerabilities", "nvd_modified", "TEXT"),
+              ("vulnerabilities", "cvss_origin", "TEXT")]
 
 
 def _migrate(conn: sqlite3.Connection) -> None:

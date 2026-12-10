@@ -83,6 +83,11 @@ def load_csvs(conn, data_dir, now: datetime) -> None:
         [(i, *[_none(r[c]) for c in cols]) for i, r in
          enumerate(_rows(os.path.join(data_dir, "vulnerabilities.csv")), start=1)])
     conn.execute("UPDATE vulnerabilities SET intel_updated = ? WHERE source = 'NVD'", (_ts(now),))
+    cat_path = os.path.join(data_dir, "cve_catalog.json")
+    if os.path.exists(cat_path):       # the NVD record version each CVE was loaded from
+        with open(cat_path, encoding="utf-8") as fh:
+            conn.executemany("UPDATE vulnerabilities SET nvd_modified = ?, cvss_origin = ? WHERE cve_id = ?",
+                             [(c.get("last_modified"), c.get("cvss_origin"), c["cve_id"]) for c in json.load(fh)])
 
     conn.executemany("INSERT INTO scans (id, name, scan_type, source, imported_by, imported_at) VALUES (?, ?, ?, ?, ?, ?)",
                      [(int(r["id"]), r["name"], r["scan_type"], SCAN_SOURCE, "generator",
@@ -119,11 +124,35 @@ def load_kev(conn, data_dir, now: datetime) -> int:
                      [(v["cveID"], v.get("vendorProject"), v.get("product"), v.get("vulnerabilityName"),
                        v.get("dateAdded"), v.get("dueDate"), v.get("requiredAction"),
                        v.get("knownRansomwareCampaignUse")) for v in cat["vulnerabilities"]])
-    for k, v in (("kev_source", "CISA KEV offline snapshot"), ("kev_catalog_size", len(cat["vulnerabilities"])),
-                 ("kev_last_sync", _ts(now)), ("nvd_last_sync", _ts(now)),
-                 ("epss_last_sync", cat.get("catalogVersion", ""))):
-        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (k, str(v)))
+    record_snapshot_feeds(conn, data_dir, cat, _ts(now))
     return len(cat["vulnerabilities"])
+
+
+def record_snapshot_feeds(conn, data_dir, kev_cat: dict, when: str) -> None:
+    """The seeded intelligence comes from the bundled snapshots: record that on each feed card,
+    with the snapshot's own dates, so the Threat Intelligence page tells the truth from day one."""
+    from core.enrichment import record_feed
+    total = conn.execute("SELECT COUNT(*) FROM vulnerabilities WHERE cve_id IS NOT NULL").fetchone()[0]
+    in_kev = conn.execute("SELECT COUNT(*) FROM vulnerabilities WHERE in_kev = 1").fetchone()[0]
+    kev_source = f"CISA KEV offline snapshot (catalogue {kev_cat.get('catalogVersion', 'unknown')})"
+    epss_path = os.path.join(data_dir, "epss_snapshot.json")
+    epss = json.load(open(epss_path, encoding="utf-8")) if os.path.exists(epss_path) else {}
+    scored = conn.execute("SELECT COUNT(*) FROM vulnerabilities WHERE epss IS NOT NULL").fetchone()[0]
+    model = epss.get("model_date") or conn.execute("SELECT MAX(epss_date) FROM vulnerabilities").fetchone()[0]
+    nvd = conn.execute("SELECT COUNT(*) FROM vulnerabilities WHERE intel_status = 'Enriched'").fetchone()[0]
+    for k, v in (("kev_source", kev_source), ("kev_catalog_size", len(kev_cat["vulnerabilities"])),
+                 ("kev_last_sync", when), ("nvd_last_sync", when), ("nvd_last_check", when),
+                 ("epss_last_sync", when), ("epss_source", "EPSS offline snapshot")):
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (k, str(v)))
+    record_feed(conn, "kev", source=kev_source, live=False, loaded=len(kev_cat["vulnerabilities"]), changed=in_kev,
+                rescored=0, when=when,
+                result=f"{len(kev_cat['vulnerabilities']):,} known-exploited CVEs loaded; {in_kev} in your catalogue.")
+    record_feed(conn, "epss", source="EPSS offline snapshot", live=False, loaded=scored, changed=scored, rescored=0,
+                when=when, result=f"{scored:,} of {total:,} CVEs scored (EPSS model of {model}).")
+    record_feed(conn, "nvd", source="NVD offline snapshot", live=False, loaded=nvd, changed=nvd, rescored=0,
+                when=when, result=f"{nvd:,} CVEs enriched with NVD data.")
+    record_feed(conn, "nvd_updates", source="NVD offline snapshot", live=False, loaded=0, changed=0, rescored=0,
+                when=when, result=f"All {total:,} CVEs are up to date. 0 changed.")
 
 
 # ---- 4. Remediation simulation -------------------------------------------------------

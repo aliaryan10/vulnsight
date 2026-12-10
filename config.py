@@ -43,6 +43,9 @@ class Config:
     CISA_KEV_URL = ("https://www.cisa.gov/sites/default/files/feeds/"
                     "known_exploited_vulnerabilities.json")
     FEED_TIMEOUT = 20                             # Seconds before a feed request gives up
+    # Internal networks without internet access: FEEDS_ONLINE=0 makes every refresh use the
+    # bundled snapshots in data/ and no request ever leaves the server.
+    FEEDS_ONLINE = os.environ.get("FEEDS_ONLINE", "1") != "0"
 
     # ---- Nmap discovery -> exposure ------------------------------------------
     # A host with open services on a public address is Internet-facing; inside a DMZ subnet

@@ -361,12 +361,12 @@ class PerformanceTests(unittest.TestCase):
         c = login(self.app)
         r = c.post("/intel/sync-kev", data={"csrf_token": csrf(c, "/intel/"), "offline": "1"})
         self.assertEqual(r.status_code, 302)
-        self.assertIn("started in the background", c.get("/intel/").text)
+        self.assertIn("refresh started", c.get("/intel/").text)
         st = c.get("/intel/status").get_json()
         self.assertEqual(st["kev"]["state"], "done")
         self.assertFalse(st["kev"]["running"])
         self.assertIn("known-exploited", st["kev"]["message"])
-        self.assertIn("Last run", c.get("/intel/").text)
+        self.assertIn("known-exploited CVEs loaded", c.get("/intel/").text)
         # a job that is already running is not started twice
         conn = database.connect(self.app.config["DATABASE"])
         from core import jobs
