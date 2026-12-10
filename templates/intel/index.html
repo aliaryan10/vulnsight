@@ -39,7 +39,7 @@
   <div class="table-wrap table-scroll"><table class="table-x compact">
     <thead><tr><th>CVE</th><th>Name</th><th>CVSS</th><th>EPSS</th><th>Added</th><th>Ransomware</th><th class="num-cell">Active findings</th><th class="num-cell">Assets</th></tr></thead>
     <tbody>{% for k in kev_rows %}<tr data-href="{{ url_for('vulns.detail', vuln_id=k.id) }}">
-      <td class="mono small fw-semibold">{{ k.cve_id }}</td><td class="title-cell"><span class="t">{{ k.title }}</span><span class="s">{{ k.vendor }} {{ k.product }}</span></td>
+      <td class="mono small fw-semibold text-nowrap">{{ k.cve_id }}</td><td class="title-cell"><span class="t">{{ k.title }}</span><span class="s">{{ k.vendor }} {{ k.product }}</span></td>
       <td>{{ ui.sev_from_cvss(k.cvss_score or 0) }}</td><td class="small">{{ '%.1f%%'|format(100 * k.epss) if k.epss is not none else '—' }}</td>
       <td class="small">{{ k.kev_date_added|date }}</td><td class="small">{% if k.kev_ransomware == 'Known' %}<span class="badge-x kev" data-tip="CISA: known to be used in ransomware campaigns">Known</span>{% else %}<span class="text-3">{{ k.kev_ransomware or 'Unknown' }}</span>{% endif %}</td>
       <td class="num-cell">{{ k.open_findings|num }}</td><td class="num-cell">{{ k.affected_assets|num }}</td></tr>{% else %}{{ ui.empty_row(8, 'None of the CISA KEV CVEs are in your estate.') }}{% endfor %}</tbody></table></div></div>
@@ -59,7 +59,7 @@
   </div>
   <div class="col-xl-3">
     <div class="card-x h-100"><div class="card-head"><h2>Awaiting NVD</h2></div>
-      {% if pending %}<table class="table-x compact"><tbody>{% for p in pending %}<tr data-href="{{ url_for('vulns.detail', vuln_id=p.id) }}"><td class="mono small">{{ p.cve_id }}</td><td><span class="badge-x gap-badge">{{ p.intel_status }}</span></td></tr>{% endfor %}</tbody></table>
+      {% if pending %}<table class="table-x compact"><tbody>{% for p in pending %}<tr data-href="{{ url_for('vulns.detail', vuln_id=p.id) }}"><td class="mono small text-nowrap">{{ p.cve_id }}</td><td><span class="badge-x gap-badge">{{ p.intel_status }}</span></td></tr>{% endfor %}</tbody></table>
       {% else %}{{ ui.empty('Every CVE is enriched.', 'check2-circle') }}{% endif %}</div>
   </div>
 </div>

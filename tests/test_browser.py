@@ -195,6 +195,21 @@ class InteractionTests(BrowserTestCase):
         tip.wait_for()
         self.assertRegex(tip.inner_text(), r"^P[1-4] · \w+: risk score .+, fix within \d+ days$")
 
+    def test_cve_ids_on_threat_intelligence_stay_on_one_line(self):
+        # With real KEV names the Name column squeezes the CVE column at 1366 px.
+        # Squeeze every CVE cell to its narrowest; the ID must still be one line.
+        page = self.page_for(width=1366)
+        page.goto(self.base + "/intel/")
+        lines = page.evaluate("""() => {
+          const cells = [...document.querySelectorAll('#intelPage td')]
+            .filter(td => /^CVE-\\d{4}-\\d+$/.test(td.textContent.trim()));
+          cells.forEach(td => { td.style.width = '1px'; });
+          return cells.map(td => { const r = document.createRange(); r.selectNodeContents(td);
+            const tops = new Set([...r.getClientRects()].map(x => Math.round(x.top)));
+            return [td.textContent.trim(), tops.size]; }); }""")
+        self.assertTrue(lines, "no CVE cells found on the Threat Intelligence page")
+        self.assertEqual([c for c, n in lines if n != 1], [])
+
     def test_bell_opens_and_marks_read(self):
         conn = database.connect(self.app.config["DATABASE"])
         from core.notifications import notify
