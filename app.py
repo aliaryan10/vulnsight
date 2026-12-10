@@ -114,7 +114,8 @@ def register_template_helpers(app: Flask) -> None:
             "PRIORITY_LABELS": PRIORITY_LABELS,
             "REF": ref,
             "csp_nonce": g.get("csp_nonce", ""),
-            "today": timeutil.local_today(),
+            "today": reference_date(),
+            "data_as_of": frozen_as_of(),
             "now": timeutil.local_now(),
             "TZ_LABEL": timeutil.tz_label(),
             "overlap_text": overlap_text,
@@ -126,6 +127,20 @@ def register_template_helpers(app: Flask) -> None:
             "saved_filters": saved_filters,
             "nav_counts": nav_counts() if g.get("user") else {},
         }
+
+    def reference_date():
+        """The date overdue and SLA are measured against (database.today)."""
+        try:
+            return database.today(database.get_db())
+        except Exception:                                   # noqa: BLE001 - e.g. error pages
+            return timeutil.local_today()
+
+    def frozen_as_of():
+        """The seed date the figures are read as of, or None when the real date is used."""
+        try:
+            return database.frozen_date(database.get_db())
+        except Exception:                                   # noqa: BLE001
+            return None
 
     def nav_counts():
         """Small counters shown in the sidebar (cached until the data changes)."""
@@ -150,7 +165,7 @@ def register_template_helpers(app: Flask) -> None:
         from core.exceptions import expire_due
         try:
             from datetime import date
-            expire_due(database.get_db(), date.fromisoformat(timeutil.local_today()))
+            expire_due(database.get_db(), date.fromisoformat(database.today(database.get_db())))
         except Exception:      # never block a page because of housekeeping
             app.logger.exception("risk acceptance expiry check failed")
 

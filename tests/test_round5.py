@@ -99,5 +99,115 @@ class ScanComparisonDefaultTests(unittest.TestCase):
         self.assertEqual({(r[0], r[1]) for r in rebuilt}, {(r[0], r[1]) for r in recorded})
 
 
+class FrozenReferenceDateTests(unittest.TestCase):
+    """FREEZE_TODAY_TO_SEED: a seeded dataset is read as of its seed date; imports keep real time."""
+
+    @classmethod
+    def setUpClass(cls):
+        from datetime import date, timedelta
+        from core.timeutil import local_today
+        cls.app, cls.tmp = make_app()
+        cls.real = date.fromisoformat(local_today())
+        cls.as_of = cls.real - timedelta(days=10)
+        conn = database.connect(cls.app.config["DATABASE"])
+        rows = "hostname,ip_address,title,cve_id,cvss_score,port\nsrv-a,10.0.0.1,Due soon,CVE-2024-2001,7.5,443\n" \
+               "srv-a,10.0.0.1,Past due,CVE-2024-2002,7.5,8443"
+        run_import(conn, "base.csv", rows.encode(), "analyst", scan_type="baseline",
+                   when=f"{cls.as_of - timedelta(days=30)} 11:00:00")
+        # due 3 days after the seed date (overdue by the real date), and 2 days before it
+        for title, due in (("Due soon", cls.as_of + timedelta(days=3)), ("Past due", cls.as_of - timedelta(days=2))):
+            conn.execute("UPDATE findings SET due_date = ?, assignee = 'analyst' WHERE vuln_id = "
+                         "(SELECT id FROM vulnerabilities WHERE title = ?)", (due.isoformat(), title))
+        database.set_setting("data_as_of", cls.as_of.isoformat(), conn)
+        conn.commit()
+        conn.close()
+        from app import create_app
+        cls.live = create_app(DATABASE=cls.app.config["DATABASE"], TESTING=True, FREEZE_TODAY_TO_SEED=False)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def figures(self, app):
+        from core.search import OVERDUE
+        from routes.dashboard import my_work
+        with app.app_context():
+            conn = database.connect(app.config["DATABASE"])
+            try:
+                overdue = conn.execute(f"SELECT COUNT(*) FROM findings f WHERE {OVERDUE}").fetchone()[0]
+                work = my_work(conn, "analyst")
+                return database.today(conn), overdue, work["soon"], work["overdue"]
+            finally:
+                conn.close()
+
+    def test_frozen_by_default_to_the_seed_date(self):
+        self.assertTrue(self.app.config["FREEZE_TODAY_TO_SEED"])
+        self.assertEqual(self.figures(self.app), (self.as_of.isoformat(), 1, 1, 1))
+
+    def test_real_date_when_switched_off(self):
+        self.assertEqual(self.figures(self.live), (self.real.isoformat(), 2, 0, 2))
+
+    def test_dashboard_and_reports_show_the_reference_date(self):
+        label = "Data as of " + self.as_of.strftime("%d %b %Y")
+        c = login(self.app)
+        for url in ("/", "/reports/", "/reports/executive"):
+            self.assertIn(label, c.get(url).text, url)
+        self.assertIn(f"Data as of,{self.as_of.isoformat()}", c.get("/reports/metrics.csv").text)
+        self.assertNotIn("Data as of", login(self.live).get("/").text)
+
+    def test_overdue_page_and_search_use_the_reference_date(self):
+        c = login(self.app)
+        html = c.get("/findings/", query_string={"q": "overdue:yes"}).text
+        self.assertIn("Past due", html)
+        self.assertNotIn("Due soon", html)
+        html = login(self.live).get("/findings/", query_string={"q": "overdue:yes"}).text
+        self.assertIn("Due soon", html)
+
+    def test_notifications_remind_relative_to_the_seed_date(self):
+        from core.notifications import derive
+        with self.app.app_context():
+            conn = database.connect(self.app.config["DATABASE"])
+            user = conn.execute("SELECT * FROM users WHERE username = 'analyst'").fetchone()
+            derive(conn, user)
+            titles = [r[0] for r in conn.execute("SELECT title FROM notifications WHERE kind = 'sla_due'")]
+            conn.rollback()
+            conn.close()
+        self.assertEqual(len(titles), 1)
+        self.assertTrue(titles[0].endswith("is due in 3 days"), titles)
+
+    def test_later_imports_keep_their_real_time(self):
+        from datetime import datetime, timezone
+        with self.app.app_context():
+            conn = database.connect(self.app.config["DATABASE"])
+            stats = run_import(conn, "later.csv", b"hostname,ip_address,title,cve_id,cvss_score,port\n"
+                               b"srv-b,10.0.0.2,Later,CVE-2024-2003,5.0,22", "analyst")
+            scan = conn.execute("SELECT imported_at FROM scans WHERE id = ?", (stats["scan_id"],)).fetchone()[0]
+            first = conn.execute("SELECT first_seen FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id "
+                                 "WHERE v.title = 'Later'").fetchone()[0]
+            ref = database.today(conn)
+            conn.close()
+        self.assertEqual(scan[:10], datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+        self.assertEqual(first[:10], scan[:10])
+        self.assertEqual(ref, self.as_of.isoformat())          # still read as of the seed date
+
+    def test_fresh_database_uses_the_real_date(self):
+        app, tmp = make_app()
+        try:
+            with app.app_context():
+                conn = database.connect(app.config["DATABASE"])
+                self.assertEqual(database.today(conn), self.real.isoformat())
+                self.assertIsNone(database.frozen_date(conn))
+                conn.close()
+            self.assertNotIn("Data as of", login(app).get("/").text)
+        finally:
+            tmp.cleanup()
+
+    def test_cached_figures_are_kept_per_reference_date(self):
+        with self.app.app_context():
+            conn = database.connect(self.app.config["DATABASE"])
+            self.assertTrue(database.cache_version(conn).endswith("@" + self.as_of.isoformat()))
+            conn.close()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from . import reference as ref
+from .database import today as db_today
 from .workflow import ACTIVE_STATUSES, STATUSES
 
 TOKEN_RE = re.compile(r'^([a-z_][a-z0-9_]*):(.*)$', re.I)
@@ -45,7 +46,7 @@ SEVERITY = {"critical": (9, 10.1), "high": (7, 9), "medium": (4, 7), "low": (0.0
 STATUS_WORDS = {"open": ["Open"], "inprogress": ["In Progress"], "progress": ["In Progress"], "fixed": ["Fixed"],
                 "retest": ["Retest"], "closed": ["Closed"], "active": list(ACTIVE_STATUSES),
                 "verify": ["Fixed", "Retest"], "review": None}
-OVERDUE = ("f.status IN ('Open', 'In Progress', 'Fixed', 'Retest') AND f.due_date < date('now') "
+OVERDUE = ("f.status IN ('Open', 'In Progress', 'Fixed', 'Retest') AND f.due_date < vs_today() "
            "AND f.exception_id IS NULL")
 
 
@@ -182,7 +183,7 @@ def _ordinal(name, col, labels: dict):
 def _day(tok: str, today: date | None = None) -> tuple[date, date]:
     """'2026-12-31' / '2026-12' / '2026' / 'today' -> [start, end) of that period."""
     if tok.lower() == "today":
-        d = today or date.today()
+        d = today or date.fromisoformat(db_today())
         return d, d + timedelta(days=1)
     parts = [int(p) for p in tok.split("-")]
     if len(parts) == 1:

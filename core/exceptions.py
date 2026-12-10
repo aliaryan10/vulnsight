@@ -21,6 +21,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from .database import bump_data_version, now_iso
+from .database import today as db_today
 from .workflow import _log, touch
 
 MAX_DAYS = 365
@@ -32,6 +33,11 @@ class ExceptionError(ValueError):
     pass
 
 
+def _ref(conn) -> date:
+    """The reference date (database.today), so expiry matches the figures on screen."""
+    return date.fromisoformat(db_today(conn))
+
+
 def active_for(conn, finding_id: int):
     return conn.execute("SELECT * FROM risk_exceptions WHERE finding_id = ? AND status IN ('Pending', 'Approved') "
                         "ORDER BY id DESC LIMIT 1", (finding_id,)).fetchone()
@@ -39,7 +45,7 @@ def active_for(conn, finding_id: int):
 
 def request(conn, finding_id: int, reason: str, expires_on: str, user: str, compensating: str = "",
             approver: str = "", today: date | None = None) -> int:
-    today = today or date.today()
+    today = today or _ref(conn)
     f = conn.execute("SELECT status FROM findings WHERE id = ?", (finding_id,)).fetchone()
     if f is None:
         raise ExceptionError("Finding not found.")
@@ -82,7 +88,7 @@ def decide(conn, exception_id: int, approve: bool, user: str, note: str = "") ->
         raise ExceptionError(f"This request is waiting for {exc['approver']}.")
     f = conn.execute("SELECT status FROM findings WHERE id = ?", (exc["finding_id"],)).fetchone()
     new = "Approved" if approve else "Rejected"
-    if approve and date.fromisoformat(exc["expires_on"]) <= date.today():
+    if approve and date.fromisoformat(exc["expires_on"]) <= _ref(conn):
         raise ExceptionError("The requested expiry date has passed; ask for a new request.")
     conn.execute("UPDATE risk_exceptions SET status = ?, decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ?",
                  (new, user, now_iso(), (note or "").strip() or None, exception_id))
@@ -113,7 +119,7 @@ def _end(conn, exc, user, note, reopen=False, today=None):
     conn.execute("UPDATE findings SET exception_id = NULL, exception_until = NULL WHERE id = ? AND exception_id = ?",
                  (exc["finding_id"], exc["id"]))
     if reopen and f["status"] != "Closed":
-        due = (today or date.today()).isoformat()
+        due = (today or _ref(conn)).isoformat()
         conn.execute("UPDATE findings SET status = 'Open', due_date = ?, updated_at = ? WHERE id = ?",
                      (due, now_iso(), exc["finding_id"]))
         _log(conn, exc["finding_id"], f["status"], "Open", user, note)
@@ -123,7 +129,7 @@ def _end(conn, exc, user, note, reopen=False, today=None):
 
 def expire_due(conn, today: date | None = None) -> int:
     """End approved exceptions whose expiry date has passed and reopen their findings."""
-    today = today or date.today()
+    today = today or _ref(conn)
     rows = conn.execute("SELECT * FROM risk_exceptions WHERE status = 'Approved' AND expires_on <= ?",
                         (today.isoformat(),)).fetchall()
     for exc in rows:

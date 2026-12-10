@@ -1,11 +1,11 @@
 """routes/remediation.py - FR5 Remediation tracking and FR7 Verification / Reassessment."""
-from datetime import date
 
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
 from core import analytics
 from core import reference as ref
 from core.database import cached, get_db
+from core.database import today as db_today
 from core.exceptions import ExceptionError, decide as exc_decide, expire_due, request as exc_request, revoke as exc_revoke
 from core.security import audit, login_required, role_required
 from core.workflow import (ALLOWED_TRANSITIONS, STATUSES, WorkflowError, change_status, resolve_review,
@@ -16,7 +16,7 @@ bp = Blueprint("remediation", __name__, url_prefix="/remediation")
 BOARD_LIMIT = 25   # cards per column (highest risk first); the column header shows the full count
 CARD_SORTS = {"risk": ("f.risk_score", "desc"), "due": ("f.due_date", "asc", True), "detected": ("f.first_seen", "desc")}
 OVERDUE_SORTS = {"finding": ("f.id", "asc"), "team": ("f.assigned_to", "asc", True), "due": ("f.due_date", "asc", True),
-                 "late": ("julianday('now') - julianday(f.due_date)", "desc"), "risk": ("f.risk_score", "desc")}
+                 "late": ("julianday(vs_today()) - julianday(f.due_date)", "desc"), "risk": ("f.risk_score", "desc")}
 WORKLOAD_SORTS = {"team": ("team", "asc"), "open": ("open", "desc"), "p1": ("p1", "desc"),
                   "overdue": ("overdue", "desc")}
 QUEUE_SORTS = {"finding": ("f.id", "asc"), "asset": ("a.hostname", "asc"), "risk": ("f.risk_score", "desc"),
@@ -41,7 +41,7 @@ def board_filters(args):
     if args.get("kev") == "1":
         where.append("f.is_kev = 1")
     if args.get("overdue") == "1":
-        where.append("f.due_date < date('now') AND f.exception_id IS NULL")
+        where.append("f.due_date < vs_today() AND f.exception_id IS NULL")
     return where, params
 
 
@@ -52,7 +52,7 @@ def board():
     conn = get_db()
     where, params = board_filters(request.args)
     extra = (" AND " + " AND ".join(where)) if where else ""
-    today = date.today().isoformat()          # overdue depends on the date, so the cache key carries it
+    today = db_today(conn)                    # overdue depends on the date, so the cache key carries it
     counts = dict(cached(f"board-counts:{today}:{extra}:{params}", lambda c: c.execute(
         f"SELECT status, COUNT(*) FROM findings f WHERE 1 = 1{extra} GROUP BY status", params).fetchall(), conn,
         stale_ok=False))
@@ -73,13 +73,13 @@ def board():
         }
     overdue = conn.execute(
         f"""SELECT f.id, f.priority, f.due_date, f.assigned_to, v.title, a.hostname,
-                  CAST(julianday('now') - julianday(f.due_date) AS INTEGER) AS days_late
+                  CAST(julianday(vs_today()) - julianday(f.due_date) AS INTEGER) AS days_late
              FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id JOIN assets a ON a.id = f.asset_id
-            WHERE f.status IN ('Open', 'In Progress', 'Fixed', 'Retest') AND f.priority IN ('P1', 'P2') AND f.due_date < date('now') AND f.exception_id IS NULL
+            WHERE f.status IN ('Open', 'In Progress', 'Fixed', 'Retest') AND f.priority IN ('P1', 'P2') AND f.due_date < vs_today() AND f.exception_id IS NULL
             ORDER BY {overdue_sort.sql} LIMIT 10""").fetchall()
     workload = cached(f"board-workload:{today}", lambda c: [dict(r) for r in c.execute(
         """SELECT COALESCE(assigned_to, 'Unassigned') AS team, COUNT(*) AS open,
-                  SUM(priority = 'P1') AS p1, SUM(due_date < date('now') AND exception_id IS NULL) AS overdue
+                  SUM(priority = 'P1') AS p1, SUM(due_date < vs_today() AND exception_id IS NULL) AS overdue
              FROM findings WHERE status IN ('Open', 'In Progress', 'Fixed', 'Retest') GROUP BY team""")], conn)
     workload.sort(key=lambda r: r["team"], reverse=workload_sort.dir == "desc")       # tie-break
     workload.sort(key=lambda r: r[workload_sort.key], reverse=workload_sort.dir == "desc")
@@ -122,7 +122,7 @@ def reassessment():
     queue, qpager = paginate(
         conn, f"""SELECT f.id, f.status, f.priority, f.risk_score, f.fixed_at, f.assigned_to, f.reopen_count,
                         v.title, v.vuln_ref, a.hostname, a.ip_address,
-                        CAST(julianday('now') - julianday(f.fixed_at) AS INTEGER) AS waiting
+                        CAST(julianday(vs_today()) - julianday(f.fixed_at) AS INTEGER) AS waiting
                    FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id JOIN assets a ON a.id = f.asset_id
                   WHERE f.status IN ('Fixed', 'Retest') ORDER BY {qsort.sql}""",
         "SELECT COUNT(*) FROM findings WHERE status IN ('Fixed', 'Retest')", [], 15)
@@ -209,7 +209,7 @@ def exceptions():
         f"SELECT COUNT(*) FROM risk_exceptions e WHERE {EXC_TABS[tab]}", [], 20)
     counts = {k: conn.execute(f"SELECT COUNT(*) FROM risk_exceptions e WHERE {w}").fetchone()[0]
               for k, w in EXC_TABS.items()}
-    soon = conn.execute("SELECT COUNT(*) FROM risk_exceptions WHERE status = 'Approved' AND expires_on <= date('now', '+30 day')").fetchone()[0]
+    soon = conn.execute("SELECT COUNT(*) FROM risk_exceptions WHERE status = 'Approved' AND expires_on <= date(vs_today(), '+30 day')").fetchone()[0]
     return render_template("remediation/exceptions.html", rows=rows, pager=pager, tab=tab, counts=counts, soon=soon,
                            sort=sort, filters=request.args)
 

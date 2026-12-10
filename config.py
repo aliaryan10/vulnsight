@@ -60,6 +60,12 @@ class Config:
     # "flask seed-demo" builds the dataset as of this date (overridable with --as-of), so
     # every run produces exactly the same data and figures.
     SEED_AS_OF = os.environ.get("SEED_AS_OF", "2026-12-07")
+    # Read a seeded dataset as of its seed date: overdue, SLA, due-soon, notifications and the
+    # "as of" labels use the seed date as "today", so the dashboard, reports and screenshots give
+    # the same figures on any day. Applies only to a database built by "flask seed-demo" (it
+    # records the date); imported scans always keep their real import time. Set
+    # FREEZE_TODAY_TO_SEED=0 to measure everything against the real date.
+    FREEZE_TODAY_TO_SEED = os.environ.get("FREEZE_TODAY_TO_SEED", "1").lower() not in ("0", "false", "no", "off")
 
     # Lab network (host-only VirtualBox range by default). Hosts found here are always
     # Exposure = Isolated and Environment = Lab / Sandbox, whatever ports they have open.

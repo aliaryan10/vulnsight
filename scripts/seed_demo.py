@@ -31,7 +31,7 @@ from bisect import bisect_left
 from datetime import datetime, timedelta, timezone
 
 from core import risk_engine
-from core.database import backfill_scan_assets, bump_data_version
+from core.database import backfill_scan_assets, bump_data_version, refresh_reference_date
 
 SEED = 7
 SCAN_SOURCE = "Scheduled scan"   # generated scans; real imports keep their scanner name (Nmap / OpenVAS)
@@ -348,6 +348,7 @@ def seed(conn, config, as_of: str | datetime | None = None) -> str:
     conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('data_as_of', ?)", (now.strftime("%Y-%m-%d"),))
     bump_data_version(conn)
     conn.commit()
+    refresh_reference_date(conn)          # read the new data as of its seed date from now on
     conn.execute("PRAGMA synchronous = NORMAL")
     conn.execute("ANALYZE")
     n_rescan = write_rescan_sample(conn, rng, os.path.join(data_dir, "samples", "rescan_sample.csv"))

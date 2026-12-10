@@ -2,7 +2,7 @@
 {% import "_macros.html" as ui with context %}
 {% block title %}Executive summary{% endblock %}
 {% block content %}
-{% call ui.page_head('Executive security summary', 'Generated ' ~ now.strftime('%d %b %Y, %H:%M') ~ ' (' ~ TZ_LABEL ~ ') by ' ~ g.user.full_name, [('Reports', url_for('reports.index'))]) %}
+{% call ui.page_head('Executive security summary', 'Generated ' ~ now.strftime('%d %b %Y, %H:%M') ~ ' (' ~ TZ_LABEL ~ ') by ' ~ g.user.full_name ~ ((' · Data as of ' ~ data_as_of|date) if data_as_of else ''), [('Reports', url_for('reports.index'))]) %}
   <button class="btn btn-primary btn-sm" type="button" data-print><i class="bi bi-printer me-1"></i>Print / save as PDF</button>
 {% endcall %}
 <div class="card-x card-body-x mb-3">

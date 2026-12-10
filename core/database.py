@@ -31,7 +31,42 @@ def connect(path: str) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode = WAL")       # readers never block the writer
     conn.execute("PRAGMA cache_size = -64000")      # 64 MB page cache for 500k findings
     conn.execute("PRAGMA temp_store = MEMORY")
+    refresh_reference_date(conn)
     return conn
+
+
+# ---- Reference date ("today") ----------------------------------------------------------------
+# Overdue, SLA, due-soon, notifications and "as of" labels are measured against a reference
+# date, available in SQL as vs_today() ('YYYY-MM-DD'). It is the real date in the display time
+# zone, except that a database built by the seed script (settings.data_as_of) is read as of
+# its seed date while FREEZE_TODAY_TO_SEED is on, so its figures are the same on any day.
+# Event times (imports, sign-ins, comments, audit) always use the real clock (now_iso).
+DATASET_AS_OF = "data_as_of"        # written by scripts/seed_demo.py
+
+
+def frozen_date(conn) -> str | None:
+    """The seed date the data is read as of, or None when the real date is used."""
+    from .timeutil import _setting
+    if not _setting("FREEZE_TODAY_TO_SEED"):
+        return None
+    try:
+        row = conn.execute("SELECT value FROM settings WHERE key = ?", (DATASET_AS_OF,)).fetchone()
+    except sqlite3.OperationalError:               # schema not created yet
+        return None
+    return row[0][:10] if row and row[0] else None
+
+
+def refresh_reference_date(conn) -> str:
+    """(Re)define vs_today() on this connection; call after the seed date changes."""
+    from .timeutil import local_today
+    ref = frozen_date(conn) or local_today()
+    conn.create_function("vs_today", 0, lambda: ref, deterministic=True)
+    return ref
+
+
+def today(conn=None) -> str:
+    """The reference date ('YYYY-MM-DD') of this connection."""
+    return (conn or get_db()).execute("SELECT vs_today()").fetchone()[0]
 
 
 def get_db() -> sqlite3.Connection:
@@ -228,6 +263,13 @@ def data_version(conn=None) -> int:
     return int(get_setting("data_version", 0, conn))
 
 
+def cache_version(conn=None) -> str:
+    """Cached figures are valid for one data version on one reference date (overdue, SLA and
+    30-day figures change at midnight when the real date is used)."""
+    conn = conn or get_db()
+    return f"{data_version(conn)}@{today(conn)}"
+
+
 def bump_data_version(conn=None) -> None:
     conn = conn or get_db()
     conn.execute("INSERT INTO settings (key, value) VALUES ('data_version', '1') ON CONFLICT(key) "
@@ -261,15 +303,17 @@ def _refresh_later(key: str, compute) -> None:
 
     def run():
         _worker.active = True
-        conn = connect(app.config["DATABASE"])
         try:
-            with app.app_context():
-                version = data_version(conn)          # read first: a change during compute stays stale
-                _store(conn, key, version, compute(conn))
+            with app.app_context():                   # the reference date depends on app config
+                conn = connect(app.config["DATABASE"])
+                try:
+                    version = cache_version(conn)     # read first: a change during compute stays stale
+                    _store(conn, key, version, compute(conn))
+                finally:
+                    conn.close()
         except Exception:                             # noqa: BLE001 - the stale figures stay in place
             app.logger.exception("cache refresh %s failed", key)
         finally:
-            conn.close()
             _worker.active = False
             with _refresh_lock:
                 _refreshing.discard(key)
@@ -284,7 +328,7 @@ def cached(key: str, compute, conn=None, stale_ok: bool = True):
     recomputed in the background, so no page waits; the page shows when its figures were
     computed (cache_time). Under TESTING everything is computed synchronously."""
     conn = conn or get_db()
-    version = data_version(conn)
+    version = cache_version(conn)
     row = conn.execute("SELECT version, payload FROM analytics_cache WHERE key = ?", (key,)).fetchone()
     if row and row["version"] == version:
         return json.loads(row["payload"])
@@ -302,22 +346,24 @@ def cache_time(key: str, conn=None):
     row = conn.execute("SELECT version, created_at FROM analytics_cache WHERE key = ?", (key,)).fetchone()
     if not row:
         return None, False
-    return row["created_at"], row["version"] != data_version(conn)
+    return row["created_at"], row["version"] != cache_version(conn)
 
 
 def warm_cache(app, functions) -> None:
     """Fill missing or stale analytics in the background (called at start-up)."""
     def run():
         _worker.active = True
-        conn = connect(app.config["DATABASE"])
         try:
-            with app.app_context():
-                for fn in functions:
-                    fn(conn)
+            with app.app_context():                   # the reference date depends on app config
+                conn = connect(app.config["DATABASE"])
+                try:
+                    for fn in functions:
+                        fn(conn)
+                finally:
+                    conn.close()
         except Exception:                             # noqa: BLE001
             app.logger.exception("cache warm-up failed")
         finally:
-            conn.close()
             _worker.active = False
     _refresh_pool.submit(run)
 

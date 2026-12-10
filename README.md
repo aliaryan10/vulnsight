@@ -89,6 +89,8 @@ python scripts/export_excel.py       :: export the whole dataset with risk score
 |---|---|---|
 | `TIMEZONE` | `Asia/Bahrain` | Time zone used to display every date and time (UTC+3). Timestamps are stored in UTC; SLA "today" uses this zone. Any IANA name works, e.g. `UTC` or `Europe/London`. The `tzdata` package supplies the zone database on Windows |
 | `SEED_AS_OF` | `2026-12-07` | Reference date of the seeded dataset. `seed-demo` always builds exactly the same data for the same date; override per run with `--as-of YYYY-MM-DD` |
+| `FREEZE_TODAY_TO_SEED` | `1` | Read a seeded database as of its seed date: overdue, SLA, due-soon, notifications and the **Data as of …** label on the dashboard and reports use that date as "today", so every page, export and screenshot gives the same figures on any day. Applies only to a database built by `seed-demo`; scans imported later keep their real import time. `0` measures everything against the real date |
+| `SECRET_KEY` | generated | Signs sessions and pending two-factor setups. If it is not set, a random key is generated once and kept in `instance/secret_key` (not in Git), so sign-ins survive a restart |
 | `DMZ_SUBNETS` | `172.20.0.0/16` | Hosts found by Nmap in these subnets are classed as DMZ |
 | `LAB_SUBNETS` | `192.168.56.0/24` | Lab network. Hosts here are always Exposure = Isolated and Environment = Lab / Sandbox, whatever brings them in (Nmap, Greenbone/OpenVAS, CSV, JSON or the asset form), and are never raised to Internal |
 | `PUBLIC_SUBNETS` | documentation ranges (`203.0.113.0/24` …) | Treated as public (Internet-facing) in addition to real public addresses; the synthetic dataset uses these ranges instead of real public IPs |
@@ -117,16 +119,16 @@ Each can also be set as an environment variable of the same name.
 | `findings.csv` | 500,000 | Findings matched to software that is plausible on each asset type. A CVE never appears before its publication date. Findings are spread over 13 scans, four weeks apart; most of the existing backlog is already present at the baseline scan |
 | `scans.csv` | 13 | The baseline scan, then monthly scans. They are generated; the UI shows their source as **Scheduled scan** (no real scanner is named). Real imports keep their own source (Nmap, Greenbone/OpenVAS) and show a **Lab scan** badge |
 
-**Real lab scans** are in `data/samples/real/`: an Nmap discovery (`nmap_lab.xml`), a Greenbone/OpenVAS baseline (`openvas_baseline.xml`, 59 results) and the rescan after four services were remediated (`openvas_rescan.xml`, 53 results), all of one intentionally vulnerable VM on the isolated host-only network `192.168.56.0/24`. They are unedited tool output, can be downloaded from the Import Center, and are imported end to end by `LabEndToEndTests`. The results are in `docs/THESIS_GUIDE.md` section 8.1.
+**Real lab scans** are in `data/samples/real/`: an Nmap discovery (`nmap_lab.xml`), a Greenbone/OpenVAS baseline (`openvas_baseline.xml`, 59 results) and the rescan after four services were remediated (`openvas_rescan.xml`, 53 results), all of Metasploitable 2 (an intentionally vulnerable Ubuntu 8.04 training VM) on the isolated host-only network `192.168.56.0/24`. They are unedited tool output, can be downloaded from the Import Center, and are imported end to end by `LabEndToEndTests`. The results are in `docs/THESIS_GUIDE.md` section 8.1.
 
 `scripts/seed_demo.py` loads these files and **simulates one year of remediation** of a programme that is working:
 - time to fix is drawn around a share of each priority's SLA, so about **82% of fixes meet the SLA** (shown as SLA compliance, 75–85%)
-- only a small share of findings is never fixed, so about **23% of active findings are overdue** (15–25%)
+- only a small share of findings is never fixed, so about **20% of active findings are overdue** on the reference date (15–25%)
 - active findings and open risk **fall over the year** (132,478 → 31,635 findings and 7.2 M → 1.6 M risk points)
 - about 7% of fixes fail verification and are reopened
 - most fixes are verified by a manual retest, the rest by the next monthly rescan
 
-The tuning constants (`BACKLOG`, `SPEED`, `TTF_SIGMA`, `MANUAL_SHARE`, `VERIFY_FAIL`) are at the top of the script. Dates are relative to the day you seed, so the figures move slightly from day to day.
+The tuning constants (`BACKLOG`, `SPEED`, `TTF_SIGMA`, `MANUAL_SHARE`, `VERIFY_FAIL`) are at the top of the script. The data is built as of `SEED_AS_OF`, and with `FREEZE_TODAY_TO_SEED` on (the default) the app reads it as of that date, so the figures are the same whatever day you open it.
 
 ## 5. Project structure
 

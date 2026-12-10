@@ -6,6 +6,7 @@ from flask import Blueprint, g, redirect, render_template, request, url_for
 from core import analytics
 from core import search as searchlib
 from core.database import get_db
+from core.database import today as db_today
 from core.security import login_required
 
 bp = Blueprint("dashboard", __name__)
@@ -28,9 +29,9 @@ def my_work(conn, username: str) -> dict:
     """The signed-in user's own findings: how many, due soon, overdue, and the most urgent."""
     active = "f.assignee = ? AND f.status IN ('Open', 'In Progress', 'Fixed', 'Retest')"
     counts = conn.execute(f"""SELECT COUNT(*) AS total,
-                                     SUM(f.exception_id IS NULL AND f.due_date >= date('now')
-                                         AND f.due_date <= date('now', '+7 day')) AS soon,
-                                     SUM(f.exception_id IS NULL AND f.due_date < date('now')) AS overdue,
+                                     SUM(f.exception_id IS NULL AND f.due_date >= vs_today()
+                                         AND f.due_date <= date(vs_today(), '+7 day')) AS soon,
+                                     SUM(f.exception_id IS NULL AND f.due_date < vs_today()) AS overdue,
                                      SUM(f.priority = 'P1') AS p1
                                 FROM findings f WHERE {active}""", (username,)).fetchone()
     rows = conn.execute(f"""SELECT f.id, f.priority, f.risk_score, f.status, f.due_date, f.exception_until, v.title, a.hostname
@@ -38,7 +39,8 @@ def my_work(conn, username: str) -> dict:
                              WHERE {active} ORDER BY f.exception_id IS NOT NULL, f.due_date, f.risk_score DESC LIMIT 6""",
                         (username,)).fetchall()
     from datetime import date, timedelta
-    return {"week": f"{date.today().isoformat()}..{(date.today() + timedelta(days=7)).isoformat()}",
+    ref = date.fromisoformat(db_today(conn))
+    return {"week": f"{ref.isoformat()}..{(ref + timedelta(days=7)).isoformat()}",
             "total": counts["total"] or 0, "soon": counts["soon"] or 0, "overdue": counts["overdue"] or 0,
             "p1": counts["p1"] or 0, "rows": rows}
 

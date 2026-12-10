@@ -7,6 +7,7 @@ from flask import Blueprint, abort, current_app, flash, g, redirect, render_temp
 from core import reference as ref, search
 from core.cvss import explain as explain_vector
 from core.database import get_db, now_iso
+from core.database import today as db_today
 from core.exceptions import MAX_DAYS
 from core.risk_engine import COMPONENTS, RULE_TEXT, asset_factors, load_model, vuln_factors
 from core.security import audit, login_required, role_required
@@ -104,7 +105,7 @@ def build_filters(args):
         where.append("f.is_kev = 1")
     if args.get("overdue") == "1":
         # explicit active states let SQLite use idx_f_status (status, due_date); != 'Closed' would not
-        where.append("f.status IN ('Open', 'In Progress', 'Fixed', 'Retest') AND f.due_date < date('now') AND f.exception_id IS NULL")
+        where.append("f.status IN ('Open', 'In Progress', 'Fixed', 'Retest') AND f.due_date < vs_today() AND f.exception_id IS NULL")
     if args.get("gaps") == "1":
         where.append("f.gaps > 0")
     if args.get("rules") == "1":
@@ -210,8 +211,8 @@ def detail(finding_id):
                            rule_text=RULE_TEXT, gaps=af.gaps + vf.gaps, model=model, vector=explain_vector(v["cvss_vector"]),
                            next_statuses=allowed_next(f["status"]), teams=ref.REMEDIATION_TEAMS, people=assignable_users(conn),
                            exception=exception, admins=admins, comments=comments, max_comment=MAX_COMMENT,
-                           exception_min=(date.today() + timedelta(days=1)).isoformat(),
-                           exception_max=(date.today() + timedelta(days=MAX_DAYS)).isoformat())
+                           exception_min=(date.fromisoformat(db_today(conn)) + timedelta(days=1)).isoformat(),
+                           exception_max=(date.fromisoformat(db_today(conn)) + timedelta(days=MAX_DAYS)).isoformat())
 
 
 def controls_text(a, port) -> str:

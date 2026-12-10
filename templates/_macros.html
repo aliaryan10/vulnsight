@@ -13,7 +13,8 @@
 
 {% macro freshness(key) -%}
   {%- set at, refreshing = cache_time(key) -%}
-  {%- if at %}<span class="freshness small text-3" title="Charts and totals are computed in the background and cached until the data changes."><i class="bi bi-clock-history me-1"></i>Figures as of {{ at|datetime }}{% if refreshing %} · <span class="text-2">updating…</span>{% endif %}</span>{% endif -%}
+  {%- if data_as_of %}<span class="as-of-pill" title="Overdue, SLA and due dates are measured against this date, so the figures stay the same on any day. Scans imported later keep their real import time."><i class="bi bi-calendar-check me-1"></i>Data as of {{ data_as_of|date }}{% if refreshing %} · <span class="text-2">updating…</span>{% endif %}</span>
+  {%- elif at %}<span class="freshness small text-3" title="Charts and totals are computed in the background and cached until the data changes."><i class="bi bi-clock-history me-1"></i>Figures as of {{ at|datetime }}{% if refreshing %} · <span class="text-2">updating…</span>{% endif %}</span>{% endif -%}
 {%- endmacro %}
 
 {% macro priority(p) -%}

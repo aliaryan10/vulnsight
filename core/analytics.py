@@ -16,11 +16,11 @@ Key metrics
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from . import reference as ref
-from .timeutil import local_today
 from .database import cached
+from .database import today as db_today
 from .workflow import STATUSES
 
 ACTIVE = "status != 'Closed'"
@@ -31,9 +31,10 @@ SEVERITY_SQL = ("CASE WHEN cvss_score >= 9 THEN 'Critical' WHEN cvss_score >= 7 
 SEVERITY_TO_BAND = {"Critical": "P1", "High": "P2", "Medium": "P3", "Low": "P4", "Info": "P4"}
 
 
-def _today() -> str:
-    """Today's date in the display time zone, so 'overdue' matches what users see."""
-    return local_today()
+def _today(conn) -> str:
+    """The reference date (database.today): the real date in the display time zone, or the
+    seed date of a generated dataset while FREEZE_TODAY_TO_SEED is on."""
+    return db_today(conn)
 
 
 def _one(conn, sql, params=()):
@@ -62,9 +63,9 @@ def _kpis(conn) -> dict:
                AVG(CASE WHEN status = 'Closed' THEN julianday(closed_at) - julianday(fixed_at) END) mttv,
                SUM(status = 'Closed' AND date(fixed_at) <= due_date) on_time,
                SUM(status = 'Closed') closed,
-               SUM(status = 'Closed' AND closed_at >= date('now', '-30 days')) closed_30d,
-               SUM(first_seen >= date('now', '-30 days')) new_30d
-          FROM findings""", (_today(),)).fetchone()
+               SUM(status = 'Closed' AND closed_at >= date(vs_today(), '-30 days')) closed_30d,
+               SUM(first_seen >= date(vs_today(), '-30 days')) new_30d
+          FROM findings""", (_today(conn),)).fetchone()
     d = {k: (r[k] or 0) for k in r.keys()}
     d["assets"] = _one(conn, "SELECT COUNT(*) FROM assets")
     d["assets_at_risk"] = _one(conn, "SELECT COUNT(*) FROM assets WHERE open_findings > 0")
@@ -209,7 +210,12 @@ def ranking_comparison(conn) -> dict:
 # ---- Trend (weekly, reconstructed from first_seen / closed_at) ------------------------------
 def _trend(conn, weeks=52) -> dict:
     """Weekly series over the last year, starting no earlier than the first scan."""
-    end = datetime.now(timezone.utc).replace(tzinfo=None, hour=23, minute=59, second=59)
+    # the week series ends on the reference date, or at the latest scan if one came after it
+    # (lab scans imported later keep their real time)
+    end = datetime.fromisoformat(_today(conn)).replace(hour=23, minute=59, second=59)
+    last_scan = conn.execute("SELECT MAX(datetime(imported_at)) FROM scans").fetchone()[0]
+    if last_scan and datetime.fromisoformat(last_scan) > end:
+        end = datetime.fromisoformat(last_scan[:10]).replace(hour=23, minute=59, second=59)
     first_scan = conn.execute("SELECT MIN(datetime(imported_at)) FROM scans").fetchone()[0]
     if first_scan:
         since = (end - datetime.fromisoformat(first_scan)).days // 7 + 1

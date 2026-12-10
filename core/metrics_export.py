@@ -15,6 +15,7 @@ import csv
 import io
 
 from . import analytics
+from .database import today as db_today
 from .timeutil import local_now, tz_label, to_local
 
 
@@ -53,6 +54,7 @@ def collect(conn) -> dict:
     monthly = [(r["month"], r["fixed"], r["failed"]) for r in rs["monthly"]]
     return {
         "generated": local_now().strftime("%Y-%m-%d %H:%M") + " " + tz_label(),
+        "as_of": db_today(conn),          # the date overdue and SLA figures are measured against
         "baseline": (ba["baseline"]["name"] + " (" + to_local(ba["baseline"]["imported_at"]).strftime("%Y-%m-%d %H:%M") + ")")
         if ba.get("baseline") else "",
         "sheets": [
@@ -69,6 +71,7 @@ def to_csv(data: dict) -> str:
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["VulnSight evaluation metrics", data["generated"]])
+    w.writerow(["Data as of", data["as_of"]])
     w.writerow(["Baseline", data["baseline"]])
     for name, header, rows in data["sheets"]:
         w.writerow([])
@@ -88,7 +91,7 @@ def to_xlsx(data: dict) -> bytes:
     for name, header, rows in data["sheets"]:
         ws = wb.add_worksheet(name)
         ws.write(0, 0, f"VulnSight - {name}", title)
-        ws.write(1, 0, f"Generated {data['generated']} · baseline: {data['baseline']}", note)
+        ws.write(1, 0, f"Generated {data['generated']} · data as of {data['as_of']} · baseline: {data['baseline']}", note)
         ws.write_row(3, 0, header, bold)
         for i, row in enumerate(rows, start=4):
             ws.write_row(i, 0, row)

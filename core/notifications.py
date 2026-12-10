@@ -17,6 +17,7 @@ import time
 from datetime import date, timedelta
 
 from .database import now_iso
+from .database import today as db_today
 
 DUE_SOON_DAYS = 3
 EXPIRY_DAYS = 7
@@ -44,7 +45,7 @@ def ref(fid: int) -> str:
 
 def derive(conn, user, today: date | None = None) -> int:
     """Create the date-driven reminders for one user. Returns how many are new."""
-    today = today or date.today()
+    today = today or date.fromisoformat(db_today(conn))
     name, new = user["username"], 0
     t, soon = today.isoformat(), (today + timedelta(days=DUE_SOON_DAYS)).isoformat()
     for r in conn.execute(f"""SELECT f.id, f.due_date, f.priority, v.title FROM findings f JOIN vulnerabilities v ON v.id = f.vuln_id
