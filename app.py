@@ -70,6 +70,27 @@ def register_blueprints(app: Flask) -> None:
 
 
 def register_template_helpers(app: Flask) -> None:
+    def priority_tips() -> dict:
+        """P1..P4 -> 'P1 · Critical: risk score ≥ 75, fix within 7 days', from the risk model's
+        current bands and SLAs (read once per request)."""
+        if "prio_tips" not in g:
+            from core.risk_engine import load_model
+            try:
+                m = load_model(database.get_db())
+                bands, sla = m.bands, m.sla
+            except Exception:                    # noqa: BLE001 - a tooltip never breaks a page
+                from core.risk_engine import DEFAULT_BANDS as bands, DEFAULT_SLA_DAYS as sla
+            n = lambda v: f"{float(v):g}"         # noqa: E731
+            rng = {"P1": f"risk score ≥ {n(bands['P1'])}",
+                   "P2": f"risk score {n(bands['P2'])} to below {n(bands['P1'])}",
+                   "P3": f"risk score {n(bands['P3'])} to below {n(bands['P2'])}",
+                   "P4": f"risk score below {n(bands['P3'])}"}
+            g.prio_tips = {p: f"{p} · {PRIORITY_LABELS[p]}: {rng[p]}, fix within {sla[p]} days" for p in rng}
+        return g.prio_tips
+
+    def priority_tip(p) -> str:
+        return priority_tips().get(p, "")
+
     @app.context_processor
     def inject_globals():
         return {
@@ -85,6 +106,8 @@ def register_template_helpers(app: Flask) -> None:
             "overlap_text": overlap_text,
             "cache_time": database.cache_time,
             "search_help": search.help_rows,
+            "prio_tip": priority_tip,
+            "prio_tips": priority_tips,
             "saved_filters": saved_filters,
             "nav_counts": nav_counts() if g.get("user") else {},
         }

@@ -487,3 +487,45 @@ class ThreatIntelTests(unittest.TestCase):
         page = self.c.get("/intel/").text
         self.assertIn("CWE-79</span> · Cross-site Scripting", page)
         self.assertIn('<div class="table-wrap"><table class="table-x compact epss-table">', page)
+
+
+class PriorityExplanationTests(unittest.TestCase):
+    """Every P1-P4 badge explains itself with the model's own thresholds and SLAs."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app, cls.tmp = make_app()
+        seed_search(cls.app)
+        cls.c = login(cls.app)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_badges_carry_the_band_and_sla(self):
+        page = self.c.get("/findings/").text
+        self.assertIn('data-tip="P1 · Critical: risk score ≥ 75, fix within 7 days"', page)
+        self.assertIn("P3 · Medium: risk score 50 to below 60, fix within 60 days", page)
+        model = self.c.get("/risk-model").text                       # the bands line shows all four badges
+        for text in ("P2 · High: risk score 60 to below 75, fix within 30 days",
+                     "P4 · Low: risk score below 50, fix within 90 days"):
+            self.assertIn(f'data-tip="{text}"', model)
+
+    def test_tooltips_follow_the_saved_model(self):
+        conn = database.connect(self.app.config["DATABASE"])
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('band_P1', '80'), ('sla_P1', '5')")
+        conn.commit()
+        conn.close()
+        try:
+            self.assertIn("P1 · Critical: risk score ≥ 80, fix within 5 days", self.c.get("/findings/").text)
+        finally:
+            conn = database.connect(self.app.config["DATABASE"])
+            conn.execute("DELETE FROM settings WHERE key IN ('band_P1', 'sla_P1')")
+            conn.commit()
+            conn.close()
+
+    def test_findings_links_to_how_priority_works(self):
+        page = self.c.get("/findings/").text
+        self.assertIn('href="/risk-model#priority-bands"', page)
+        self.assertIn("How priority works", page)
+        self.assertIn('id="priority-bands"', self.c.get("/risk-model").text)

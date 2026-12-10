@@ -27,7 +27,7 @@
   <div class="col-xl-6">
     <div class="card-x h-100"><div class="card-head"><div><h2>Severity × priority matrix</h2><p class="hint">Active findings. Diagonal = same level; above it = escalated by context, below = de-escalated.</p></div></div>
       <div class="table-wrap"><table class="table-x matrix">
-        <thead><tr><th class="text-start">CVSS ↓ / priority →</th>{% for p in ['P1', 'P2', 'P3', 'P4'] %}<th><span class="badge-x prio-{{ p }}">{{ p }}</span></th>{% endfor %}<th>Total</th></tr></thead>
+        <thead><tr><th class="text-start">CVSS ↓ / priority →</th>{% for p in ['P1', 'P2', 'P3', 'P4'] %}<th><span class="badge-x prio-{{ p }}" data-tip="{{ prio_tip(p) }}" tabindex="0">{{ p }}</span></th>{% endfor %}<th>Total</th></tr></thead>
         <tbody>
         {% set band = {'Critical': 'P1', 'High': 'P2', 'Medium': 'P3', 'Low': 'P4', 'Info': 'P4'} %}
         {% for sev, row in sp.matrix.items() %}
@@ -62,7 +62,7 @@
           <td class="text-3 small">{{ loop.index }}</td>
           <td class="title-cell" style="max-width:260px"><span class="t small">{{ r.title }}</span><span class="s">{{ r.hostname }} {{ ui.kev(r.is_kev) }}</span></td>
           <td class="small">{{ r.owner_role }}<div class="text-3">{{ r.exposure }} · {{ r.environment }}</div></td>
-          <td class="num-cell">{{ r.cvss_score }}</td><td class="num-cell"><span class="badge-x prio-{{ r.priority }}">{{ '%.1f'|format(r.risk_score) }}</span></td></tr>{% endfor %}</tbody></table>
+          <td class="num-cell">{{ r.cvss_score }}</td><td class="num-cell"><span class="badge-x prio-{{ r.priority }}" data-tip="Risk score {{ '%.1f'|format(r.risk_score) }} · {{ prio_tip(r.priority) }}">{{ '%.1f'|format(r.risk_score) }}</span></td></tr>{% endfor %}</tbody></table>
     </div>
     {% endfor %}
   </div>

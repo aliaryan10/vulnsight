@@ -17,7 +17,7 @@
     </tbody></table></div>
   <div class="card-body-x">
     <div class="row g-2">{% for code, text in rules.items() %}<div class="col-md-6"><div class="rule-note {{ 'cap' if code in ('R3', 'R4') }} mt-0"><b>{{ code }}</b> {{ text }}</div></div>{% endfor %}</div>
-    <div class="small text-2 mt-3">Priority bands: {% for p in ['P1', 'P2', 'P3'] %}{{ ui.priority(p) }} ≥ {{ model.bands[p]|int }} · fix within {{ model.sla[p] }} days &nbsp;{% endfor %}{{ ui.priority('P4') }} below {{ model.bands.P3|int }} · {{ model.sla.P4 }} days</div>
+    <div class="small text-2 mt-3" id="priority-bands">Priority bands: {% for p in ['P1', 'P2', 'P3'] %}{{ ui.priority(p) }} ≥ {{ model.bands[p]|int }} · fix within {{ model.sla[p] }} days &nbsp;{% endfor %}{{ ui.priority('P4') }} below {{ model.bands.P3|int }} · {{ model.sla.P4 }} days</div>
   </div>
 </div>
 
@@ -67,7 +67,7 @@
     <div class="card-x h-100"><div class="card-head"><h2>Result</h2></div>
       <div class="card-body-x">
         <div class="d-flex align-items-center gap-3 mb-3"><div class="score-ring" id="calcRing"><div class="inner"><div><div class="num" id="calcScore">–</div><div class="of">/ 100</div></div></div></div>
-          <span class="badge-x" id="calcPrio"></span></div>
+          <span class="badge-x" id="calcPrio" tabindex="0" data-tips='{{ prio_tips()|tojson }}'></span></div>
         <div id="calcBreakdown"></div>
       </div></div>
   </div>

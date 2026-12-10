@@ -4,6 +4,7 @@
 {% block content %}
 {% set qs = request.query_string.decode() %}
 {% call ui.page_head('Findings', 'Every vulnerability found on every asset, ranked by contextual risk. Search a finding number (e.g. 93) to open it directly.') %}
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.risk_model') }}#priority-bands" data-tip="{{ prio_tips().values()|join(' · ') }}"><i class="bi bi-question-circle me-1"></i>How priority works</a>
   {{ ui.saved_menu('findings') }}
   {{ ui.export_menu('findings.export') }}
 {% endcall %}

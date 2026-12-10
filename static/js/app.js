@@ -265,6 +265,7 @@ const VS = (() => {
       ring.dataset.tip = `Risk score ${r.score.toFixed(1)} / 100 · ${r.priority} ${LABEL[r.priority]}`;
       $('#calcScore').textContent = r.score.toFixed(1);
       const pr = $('#calcPrio'); pr.className = `badge-x prio-${r.priority}`; pr.textContent = LABEL[r.priority];
+      pr.dataset.tip = (JSON.parse(pr.dataset.tips || '{}'))[r.priority] || '';
       $('#calcBreakdown').innerHTML = Object.keys(names).map(k => {
         const v = r.components[k], max = k === 'controls' ? +form.dataset.cap : budget[k];
         const w = Math.min(100, 100 * Math.abs(v) / (max || 1));
