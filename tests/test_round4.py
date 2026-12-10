@@ -674,3 +674,73 @@ class MyWorkAndEmptyStateTests(unittest.TestCase):
             r = c.get(url)
             self.assertEqual(r.status_code, 200, url)
             self.assertIn(text, r.text, url)
+
+
+class DataRealismTests(unittest.TestCase):
+    """CVEs sit only on assets that run an affected product, with NVD's primary score."""
+
+    @classmethod
+    def setUpClass(cls):
+        import json
+        import random
+        from scripts import generate_dataset as gen
+        cls.gen = gen
+        saved = (gen.N_ASSETS, gen.N_FINDINGS)
+        gen.N_ASSETS, gen.N_FINDINGS = 2500, 60_000
+        try:
+            rng = random.Random(gen.SEED)
+            today = gen.as_of_datetime("2026-12-09")
+            cls.assets = gen.gen_assets(rng)
+            cls.vulns = gen.gen_vulnerabilities(rng, today)
+            findings = gen.gen_findings(rng, cls.assets, cls.vulns, gen.gen_scans(today))
+        finally:
+            gen.N_ASSETS, gen.N_FINDINGS = saved
+        cls.by_tag = {a["asset_tag"]: a for a in cls.assets}
+        cls.by_ref = {v["vuln_ref"]: v for v in cls.vulns}
+        cls.cve_findings = [(cls.by_tag[f[0]], cls.by_ref[f[1]]) for f in findings if cls.by_ref[f[1]]["source"] == "NVD"]
+        with open(os.path.join(DATA, "cve_catalog.json"), encoding="utf-8") as fh:
+            cls.catalog = {c["cve_id"]: c for c in json.load(fh)}
+
+    # operating system each OS-level product needs (independent of the generator's tags)
+    OS_OF = {"microsoft:windows_11_24h2": "Windows 11 24H2", "microsoft:windows_11_23h2": "Windows 11 23H2",
+             "microsoft:windows_server_2016": "Windows Server 2016", "microsoft:windows_server_2019": "Windows Server 2019",
+             "microsoft:windows_server_2022": "Windows Server 2022", "microsoft:windows_server_2025": "Windows Server 2025",
+             "apple:macos": "macOS", "apple:iphone_os": ("iOS", "iPadOS"), "google:android": "Android",
+             "canonical:ubuntu_linux": "Ubuntu", "debian:debian_linux": "Debian",
+             "cisco:ios_xe": "Cisco IOS XE", "paloaltonetworks:pan-os": "PAN-OS", "fortinet:fortios": "FortiOS"}
+
+    def test_every_cve_finding_is_on_an_asset_running_an_affected_product(self):
+        self.assertGreater(len(self.cve_findings), 5000)
+        wrong = []
+        for a, v in self.cve_findings:
+            c = self.catalog[v["cve_id"]]
+            products = c.get("products") or [f"{c['vendor']}:{c['product']}"]
+            if not set(v["_tags"]) & a["_tags"]:
+                wrong.append(f"{v['cve_id']} on {a['asset_type']} ({a['operating_system']})")
+                continue
+            os_level = [self.OS_OF[p] for p in products if p in self.OS_OF]
+            app_level = [p for p in products if p not in self.OS_OF]
+            if os_level and not app_level:       # an OS vulnerability needs that operating system
+                names = [n for o in os_level for n in ((o,) if isinstance(o, str) else o)]
+                if not any(a["operating_system"].startswith(n) for n in names):
+                    wrong.append(f"{v['cve_id']} ({', '.join(products)}) on {a['operating_system']}")
+        self.assertEqual(wrong[:20], [])
+
+    def test_no_cve_uses_a_catch_all_tag(self):
+        self.assertFalse([v["cve_id"] for v in self.vulns if v["source"] == "NVD" and "linux_cfg" in (v["_tags"] or [])])
+
+    def test_known_mappings(self):
+        z = self.catalog["CVE-2020-1472"]          # Zerologon: Microsoft Netlogon, NIST 10.0
+        self.assertEqual((z["vendor"], z["cvss_score"], z["cvss_origin"]), ("microsoft", 10.0, "NIST"))
+        self.assertTrue(all(p.startswith("microsoft:windows_server") for p in z["products"]))
+        self.assertEqual(self.catalog["CVE-2021-30858"]["vendor"], "apple")
+        oses = {a["operating_system"] for a, v in self.cve_findings if v["cve_id"] == "CVE-2020-1472"}
+        self.assertTrue(oses and all(o.startswith("Windows Server") for o in oses), oses)
+
+    def test_catalogue_scores_are_nist_first(self):
+        origins = [c.get("cvss_origin") for c in self.catalog.values()]
+        self.assertTrue(all(o in ("NIST", "CNA") for o in origins))
+        self.assertGreater(origins.count("NIST"), 100)
+        # a CVE that affects no product of the estate gets no findings at all
+        orphan = {c["cve_id"] for c in self.catalog.values() if not c["products"]}
+        self.assertFalse(orphan & {v["cve_id"] for _, v in self.cve_findings})

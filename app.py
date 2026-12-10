@@ -9,7 +9,7 @@ Command-line tools (flask --app app <command>):
     seed-demo     regenerate the dataset (10k assets, 5k vulns, 500k findings) and build the database
     create-user   add a user account
     recalc        recalculate every risk score
-    sync-intel    refresh CISA KEV, FIRST EPSS and pending NVD records (live, with offline fallback)
+    sync-intel    refresh CISA KEV, FIRST EPSS, NVD changes and pending NVD records (live, with offline fallback)
 """
 import os
 
@@ -295,11 +295,15 @@ def register_cli(app: Flask) -> None:
     @app.cli.command("sync-intel")
     @click.option("--offline", is_flag=True, help="Use the snapshots in /data only.")
     def sync_intel(offline):
-        from core.enrichment import enrich_nvd, refresh_epss, sync_kev
+        from core.enrichment import check_nvd_updates, enrich_nvd, refresh_epss, sync_kev
         conn = database.connect(app.config["DATABASE"])
-        click.echo(f"KEV : {sync_kev(conn, app.config, online=not offline)}")
-        click.echo(f"EPSS: {refresh_epss(conn, app.config, online=not offline)}")
-        click.echo(f"NVD : {enrich_nvd(conn, app.config, online=not offline, limit=50)}")
+        online = not offline and app.config.get("FEEDS_ONLINE", True)
+        with app.app_context():
+            for label, run in (("KEV ", lambda: sync_kev(conn, app.config, online=online)),
+                               ("EPSS", lambda: refresh_epss(conn, app.config, online=online)),
+                               ("NVD changes", lambda: check_nvd_updates(conn, app.config, online=online)),
+                               ("NVD pending", lambda: enrich_nvd(conn, app.config, online=online, limit=50))):
+                click.echo(f"{label}: {run()['result']}")
         conn.close()
 
 

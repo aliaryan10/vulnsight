@@ -568,12 +568,14 @@ def gen_vulnerabilities(rng, today) -> list[dict]:
     # ---- 1,000 real CVEs ------------------------------------------------------
     for c in catalog:
         key = f"{c['vendor']}:{c['product']}"
-        tag = CVE_PRODUCT_TAG.get(key, "linux_cfg")
+        # only assets running a product the CVE affects can carry it (no catch-all default)
+        tags = sorted({CVE_PRODUCT_TAG[p] for p in (c.get("products") or [key]) if p in CVE_PRODUCT_TAG})
+        tag = CVE_PRODUCT_TAG.get(key) or (tags[0] if tags else None)
         port = CVE_PORTS.get(tag, (0, None, "local"))
         desc = c["description"] or ""
-        if tag.startswith(("win", "winsrv")) and "Remote Desktop" in desc:
+        if (tag or "").startswith(("win", "winsrv")) and "Remote Desktop" in desc:
             port = (3389, "tcp", "ms-wbt-server")
-        elif tag.startswith(("win", "winsrv")) and ("SMB" in desc or "Server Message Block" in desc):
+        elif (tag or "").startswith(("win", "winsrv")) and ("SMB" in desc or "Server Message Block" in desc):
             port = (445, "tcp", "microsoft-ds")
         product = (c["product"] or "").replace("_", " ").title()
         title = c.get("kev_name") or f"{(c['vendor'] or '').title()} {product}: {first_sentence(desc)}"
@@ -588,10 +590,11 @@ def gen_vulnerabilities(rng, today) -> list[dict]:
             "protocol": port[1], "service": port[2], "published": c["published"],
             "epss": c["epss"], "epss_percentile": c["epss_percentile"], "epss_date": c["epss_date"],
             "in_kev": int(c["kev"]), "kev_date_added": c.get("kev_date_added"), "kev_due_date": c.get("kev_due"),
-            "kev_action": c.get("kev_action"), "kev_ransomware": "Unknown" if c["kev"] else None,
+            "kev_action": c.get("kev_action"),
+            "kev_ransomware": (c.get("kev_ransomware") or "Unknown") if c["kev"] else None,
             "exploit_maturity": "Active (KEV)" if c["kev"] else
             ("High" if c["epss"] >= .5 else "Functional" if c["epss"] >= .1 else "Proof-of-Concept" if c["epss"] >= .01 else "Unproven"),
-            "intel_status": "Enriched", "intel_source": "NVD snapshot", "_tag": tag,
+            "intel_status": "Enriched", "intel_source": "NVD snapshot", "_tag": tag, "_tags": tags,
             "_weight": rng.lognormvariate(0, 1.0) * (3 if c["kev"] else 1),
         })
 
@@ -672,7 +675,8 @@ def gen_scans(today):
 def gen_findings(rng, assets, vulns, scans):
     by_tag = {}
     for idx, v in enumerate(vulns):
-        by_tag.setdefault(v["_tag"], []).append(idx)
+        for t in v.get("_tags") or ([v["_tag"]] if v["_tag"] else []):
+            by_tag.setdefault(t, []).append(idx)
     scan_dates = [datetime.fromisoformat(s["imported_at"]) for s in scans]
 
     last_scan = scan_dates[-1]
@@ -688,7 +692,8 @@ def gen_findings(rng, assets, vulns, scans):
                 for vi in by_tag.get(t, []):
                     if usable[vi]:
                         (cve if vulns[vi]["source"] == "NVD" else syn).append(vi)
-            cache[key] = (cve, syn)
+            # a CVE matching two of the asset's products is still one candidate
+            cache[key] = (list(dict.fromkeys(cve)), list(dict.fromkeys(syn)))
         pools.append(cache[key])
 
     # findings per asset: type average with natural variation, limited by the pool

@@ -110,4 +110,18 @@ def primary_product(cve: dict, kev: dict | None = None, allowed=None) -> tuple[s
 
 # Vendors whose products are never shipped as a distribution package
 CLOSED_SOURCE = {"microsoft", "apple", "google", "cisco", "fortinet", "paloaltonetworks", "vmware", "oracle",
-                 "adobe", "citrix", "ivanti", "sonicwall", "f5", "juniper"}
+                 "adobe", "citrix", "ivanti", "sonicwall", "juniper"}
+
+
+def affected_products(cve: dict, vendor: str | None, allowed) -> list[str]:
+    """Every allowed 'vendor:product' the CVE affects for its primary vendor (e.g. each Windows
+    Server version for a Netlogon CVE); for an open-source component, also the allowed distribution
+    packages that ship it. These decide which assets can carry a finding for the CVE."""
+    if vendor is None:
+        return []
+    cpes = vulnerable_cpes(cve)
+    own = sorted({f"{v}:{p}" for _, v, p in cpes if v == vendor and f"{v}:{p}" in allowed})
+    if vendor in CLOSED_SOURCE:
+        return own
+    ships = sorted({f"{v}:{p}" for _, v, p in cpes if v in DOWNSTREAM and f"{v}:{p}" in allowed})
+    return own + [s for s in ships if s not in own]
