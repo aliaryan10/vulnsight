@@ -375,18 +375,20 @@ The generated dataset demonstrates scale; the lab validates the pipeline against
 | Item | Value |
 |---|---|
 | Network | VirtualBox host-only network `192.168.56.0/24` (no route to the internet or the campus network); listed in `LAB_SUBNETS`, so the target is always *Lab / Sandbox, Isolated* |
-| Target | One intentionally vulnerable Linux VM, `192.168.56.101` (Nmap OS guess Linux 2.6.9 – 2.6.33) |
+| Target | Metasploitable 2 (an intentionally vulnerable Ubuntu 8.04 training VM), `192.168.56.101` (Nmap OS guess Linux 2.6.9 – 2.6.33) |
 | Discovery | Nmap 7.99, `nmap -sV -O 192.168.56.101` (top 1,000 TCP ports): 23 open services in 15.7 s → `nmap_lab.xml` |
 | Assessment | Greenbone Community Edition (OpenVAS, GMP 22.7), scan config *Full and fast*, results with QoD ≥ 70, levels Critical/High/Medium/Low (Log excluded) |
 | Baseline | Task *CLP-Lab-Baseline*, 9 Dec 2026 06:17–07:30 UTC → `openvas_baseline.xml` |
-| Rescan | Same task re-run after remediation, 9 Dec 2026 08:46–10:05 UTC → `openvas_rescan.xml` |
+| Rescan | Same task and the same *Full and fast* config, re-run after remediation, 9 Dec 2026 08:46–10:05 UTC → `openvas_rescan.xml` |
 
 **Procedure**
 
 1. Import `nmap_lab.xml` (recorded as a *discovery* scan): one asset and its 23 services; the host is placed in the lab subnet as *Isolated*.
 2. Import `openvas_baseline.xml` with scan type **Baseline**: 59 findings.
-3. Remediate four services on the target and mark their findings **Fixed** in VulnSight: rexec (512/tcp), rsh (514/tcp), Telnet (23/tcp) and distccd (3632/tcp). The services were disabled on the target *(describe the exact commands you used here)*.
+3. Remediate four services on the target and mark their findings **Fixed** in VulnSight: rexec (512/tcp), rsh (514/tcp), Telnet (23/tcp) and distccd (3632/tcp). On the target, `/etc/inetd.conf` was backed up and the `telnet`, `shell` (rsh), `login` (rlogin), `exec` (rexec) and `ingreslock` (port 1524 root shell) entries were commented out with `sed`. The xinetd service, which serves these entries on this VM, was restarted with `/etc/init.d/xinetd restart`. distccd was stopped (`killall distccd`) and removed from start-up (`update-rc.d -f distcc remove`). `netstat -tlnp` confirmed that ports 23, 512, 513, 514, 1524 and 3632 were closed. Ingreslock and rlogin were not in the filtered baseline report, so only four findings could be verified.
 4. Import `openvas_rescan.xml` with scan type **Rescan**.
+
+The baseline and the rescan were both run with the *Full and fast* scan config on the same task (*CLP-Lab-Baseline*), so the two reports are directly comparable. Two earlier rescan attempts were discarded: one ran in parallel with another scan and lost the PostgreSQL checks, and one hit 18 scanner timeouts because the target stopped responding.
 
 **Results**
 
