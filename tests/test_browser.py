@@ -149,5 +149,87 @@ class ChartTooltipTests(BrowserTestCase):
         self.assertEqual(page.external, [])            # nothing loaded from outside the app
 
 
+AUDIT_PAGES = ["/", "/findings/", "/vulnerabilities/", "/assets/", "/remediation/", "/remediation/exceptions",
+               "/remediation/reassessment", "/reports/", "/reports/executive", "/reports/compare", "/import/",
+               "/intel/", "/risk-model", "/notifications/", "/profile/", "/search?q=issue",
+               "/findings/?q=criticality:banana", "/findings/1", "/assets/1", "/vulnerabilities/1"]
+OVERFLOW_JS = """() => {
+  const out = [], de = document.documentElement;
+  if (de.scrollWidth > de.clientWidth + 1) out.push(`page ${de.scrollWidth}>${de.clientWidth}`);
+  document.querySelectorAll('.table-wrap, .card-x, .page-head, .topbar').forEach(el => {
+    if (el.offsetParent !== null && el.scrollWidth > el.clientWidth + 1)
+      out.push(`${el.className.split(' ')[0]} "${(el.closest('.card-x')?.querySelector('h2, b')?.textContent || '').trim().slice(0, 30)}" ${el.scrollWidth}>${el.clientWidth}`);
+  });
+  return out;
+}"""
+
+
+class LayoutAndConsoleTests(BrowserTestCase):
+    """Every page for every role at 1366 and 1920 px: no console error, no external request,
+    nothing wider than its box."""
+
+    def test_pages_fit_and_log_no_errors(self):
+        problems = []
+        for user, pw in (("admin", "Admin@123"), ("analyst", "Analyst@123"), ("viewer", "Viewer@123")):
+            for width in (1366, 1920):
+                page = self.page_for(user, pw, width)
+                for url in AUDIT_PAGES:
+                    r = page.goto(self.base + url)
+                    page.wait_for_load_state("networkidle")
+                    if r.status != 200:
+                        problems.append(f"{user}@{width} {url}: HTTP {r.status}")
+                    for issue in page.evaluate(OVERFLOW_JS):
+                        problems.append(f"{user}@{width} {url}: {issue}")
+                problems += [f"{user}@{width}: {e}" for e in page.errors]
+                problems += [f"{user}@{width}: external {u}" for u in page.external]
+        self.assertEqual(problems, [])
+
+
+class InteractionTests(BrowserTestCase):
+    def test_priority_badge_explains_itself_on_hover(self):
+        page = self.page_for()
+        page.goto(self.base + "/findings/")
+        badge = page.locator(".table-x .badge-x[class*=prio-]").first
+        badge.hover()
+        tip = page.locator(".vs-tip.show")
+        tip.wait_for()
+        self.assertRegex(tip.inner_text(), r"^P[1-4] · \w+: risk score .+, fix within \d+ days$")
+
+    def test_bell_opens_and_marks_read(self):
+        conn = database.connect(self.app.config["DATABASE"])
+        from core.notifications import notify
+        notify(conn, "analyst", "assigned", "VLN-000001 was assigned to you by admin", "/findings/1", key="t1")
+        conn.commit()
+        conn.close()
+        page = self.page_for("analyst", "Analyst@123")
+        self.assertEqual(page.locator("#bell .bell-count").inner_text(), "1")
+        page.click("#bell [data-menu]")
+        page.locator(".bell-menu .bell-title", has_text="VLN-000001 was assigned to you").wait_for()
+        page.click(".bell-menu .bell-readall button")
+        page.locator("#bell .bell-count").wait_for(state="detached")
+        page.locator(".flash-stack .alert", has_text="marked read").wait_for()
+        self.assertEqual(page.errors, [])
+
+    def test_feed_refresh_updates_the_card_without_reload(self):
+        page = self.page_for("analyst", "Analyst@123")
+        page.goto(self.base + "/intel/")
+        page.evaluate("window.__marker = 1")              # survives only if the page is not reloaded
+        page.locator('.feed-card[data-feed="kev"] button[name=offline]').click()
+        page.locator('.feed-card[data-feed="kev"] .feed-result', has_text="known-exploited CVEs loaded").wait_for(timeout=20000)
+        self.assertEqual(page.evaluate("window.__marker"), 1)
+        page.locator(".flash-stack .alert-success").wait_for()
+        self.assertEqual(page.errors, [])
+
+    def test_posted_form_button_shows_a_spinner(self):
+        page = self.page_for()
+        page.goto(self.base + "/findings/1")
+        page.evaluate("""() => window.addEventListener('submit', (e) =>
+            sessionStorage.setItem('busy', String(e.submitter.disabled) + (e.submitter.querySelector('.spinner-border') ? ' spinner' : '')))""")
+        page.click("form[action$='/assign'] button[type=submit]")
+        page.wait_for_load_state("networkidle")
+        self.assertEqual(page.evaluate("sessionStorage.getItem('busy')"), "true spinner")
+        page.locator(".flash-stack .alert", has_text="Assignment updated").wait_for()
+
+
 if __name__ == "__main__":
     unittest.main()
