@@ -37,6 +37,10 @@ def create_app(config_object=Config, **overrides) -> Flask:
     app = Flask(__name__, instance_relative_config=False)
     app.config.from_object(config_object)
     app.config.update(overrides)
+    if not app.config.get("SECRET_KEY"):
+        key_file = app.config.get("SECRET_KEY_FILE") or os.path.join(
+            os.path.dirname(os.path.abspath(app.config["DATABASE"])), "secret_key")
+        app.config["SECRET_KEY"] = security.load_secret_key(key_file)
 
     database.init_app(app)
     security.init_app(app)

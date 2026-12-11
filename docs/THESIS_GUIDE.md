@@ -300,6 +300,7 @@ The seeding script simulates a year of remediation of a programme that is workin
 | Password theft | Salted hashes (Werkzeug), password policy | `security.py: hash_password, password_problems` |
 | Brute force | Lock-out after 5 failures for 5 minutes, stored in the database (survives restarts); admins can unlock | `security.py: authenticate, record_failure` |
 | Stolen password | Optional TOTP two-factor sign-in (RFC 6238, ±1 step, a code cannot be reused), QR code generated offline, ten hashed single-use recovery codes; admins see 2FA status and can reset it | `core/totp.py, core/qr.py, routes/auth.py: two_factor, routes/profile.py` |
+| Forged or lost sessions | Session cookies are signed with `SECRET_KEY` (HttpOnly, SameSite=Lax). Without one in the environment a 256-bit random key is generated once and kept in `instance/secret_key` (owner-only, not in Git), so sessions and pending two-factor setups survive a restart | `security.py: load_secret_key`, `app.py: create_app` |
 | Unattended session | Signed out after 30 minutes without activity (`IDLE_TIMEOUT_MINUTES`) and after 8 hours | `security.py: load_current_user` |
 | Unauthorised sign-up | Self-registration creates a **pending** viewer; an admin must approve it | `routes/auth.py: register`, `routes/admin.py: user_action` |
 | Privilege abuse | RBAC decorators `@role_required('analyst')` | `security.py: role_required` |
@@ -313,7 +314,7 @@ The seeding script simulates a year of remediation of a programme that is workin
 
 ## 7. Testing (`tests/test_system.py`)
 
-Run with `python -m unittest -v`. All **175 tests** pass (38 in `tests/test_system.py`, 31 in `tests/test_improvements.py`, 66 in `tests/test_round3.py`, 34 in `tests/test_round4.py` and 6 in-browser tests in `tests/test_browser.py`, which use Playwright with Chromium and are skipped when it is not installed: `pip install -r requirements-dev.txt`).
+Run with `python -m unittest -v`. All **196 tests** pass (38 in `tests/test_system.py`, 31 in `tests/test_improvements.py`, 66 in `tests/test_round3.py`, 34 in `tests/test_round4.py`, 20 in `tests/test_round5.py` and 7 in-browser tests in `tests/test_browser.py`, which use Playwright with Chromium and are skipped when it is not installed: `pip install -r requirements-dev.txt`).
 
 | Group | Examples | Requirement |
 |---|---|---|
@@ -348,8 +349,11 @@ Run with `python -m unittest -v`. All **175 tests** pass (38 in `tests/test_syst
 | PriorityExplanationTests (3) | badge tooltips use the saved bands and SLAs; How priority works link | FR3 |
 | NotificationTests (6), MyWorkAndEmptyStateTests (2) | assigned to you, SLA due / breached, risk acceptance pending / expiring, refresh finished, mark read, bulk assign; My work counts; empty states | FR5, FR6 |
 | DataRealismTests (4) | every CVE finding sits on an asset running an affected product; Zerologon only on Windows Server with NIST 10.0; NIST scores first | FR2, NFR |
-| ChartTooltipTests, LayoutAndConsoleTests, InteractionTests (6, browser) | every chart shows a tooltip; every page for admin, analyst and viewer at 1366 and 1920 px without console errors, external requests or overflow; bell, priority tooltip, refresh without reload, button spinners | FR4–FR6, NFR |
+| ChartTooltipTests, LayoutAndConsoleTests, InteractionTests (7, browser) | every chart shows a tooltip; every page for admin, analyst and viewer at 1366 and 1920 px without console errors, external requests or overflow; bell, priority tooltip, refresh without reload, button spinners | FR4–FR6, NFR |
 | **LabEndToEndTests (3)** | **real Nmap → OpenVAS baseline → 4 fixed → rescan: 4 verified fixed, Ghostcat and phpinfo flagged, 53 open** | FR1, FR7 |
+| ScanComparisonDefaultTests (6) | Compare scans defaults to the asset's own baseline and latest scan: lab AST-10001 shows 4 fixed, 53 still open, 2 needs review, 0 new; the asset's scans are listed first | FR7 |
+| FrozenReferenceDateTests (8) | Overdue, SLA, My work, notifications and labels use the seed date while `FREEZE_TODAY_TO_SEED` is on and the real date when off; later imports keep their real time | FR5, FR6 |
+| PersistentSecretKeyTests (6) | Without `SECRET_KEY` a key is generated once in `instance/secret_key`; sessions and pending two-factor setups survive a restart | NFR security |
 
 ## 8. Evaluation (Reports & Evaluation page)
 

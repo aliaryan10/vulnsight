@@ -17,6 +17,7 @@ application itself follows secure-development practice:
 """
 from __future__ import annotations
 
+import os
 import re
 import secrets
 import time
@@ -232,3 +233,22 @@ def init_app(app) -> None:
 
     app.after_request(set_security_headers)
     app.jinja_env.globals.update(csrf_token=csrf_token, can=can)
+
+
+# ---- Secret key ---------------------------------------------------------------------------
+def load_secret_key(path: str) -> str:
+    """The key stored in `path`, generated on first use (64 hex characters, readable by the
+    owner only). Created atomically, so two processes starting together share one key."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        with open(path, encoding="ascii") as fh:
+            key = fh.read().strip()
+        if len(key) >= 32:
+            return key
+        fd = os.open(path, os.O_WRONLY | os.O_TRUNC, 0o600)   # empty or damaged: replace it
+    key = secrets.token_hex(32)
+    with os.fdopen(fd, "w", encoding="ascii") as fh:
+        fh.write(key + "\n")
+    return key

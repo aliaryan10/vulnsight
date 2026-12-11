@@ -5,7 +5,6 @@ All tunable values live here so they can be explained (and changed) in one place
 Values can be overridden with environment variables when deploying.
 """
 import os
-import secrets
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
@@ -16,9 +15,11 @@ class Config:
     APP_TAGLINE = "Risk-Based Vulnerability Management"
 
     # ---- Security ------------------------------------------------------------
-    # A random key is generated if none is supplied. Set SECRET_KEY in production
-    # so that sessions survive a restart.
-    SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+    # Signs sessions and pending two-factor setups. If SECRET_KEY is not set, a random key is
+    # generated once and kept in SECRET_KEY_FILE (instance/secret_key next to the database,
+    # excluded from Git), so sign-ins survive a restart (security.load_secret_key).
+    SECRET_KEY = os.environ.get("SECRET_KEY") or None
+    SECRET_KEY_FILE = os.environ.get("SECRET_KEY_FILE")     # default: secret_key beside DATABASE
     SESSION_COOKIE_HTTPONLY = True          # JavaScript cannot read the session cookie
     SESSION_COOKIE_SAMESITE = "Lax"         # Mitigates cross-site request forgery
     SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "0") == "1"

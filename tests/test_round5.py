@@ -209,5 +209,93 @@ class FrozenReferenceDateTests(unittest.TestCase):
             conn.close()
 
 
+class PersistentSecretKeyTests(unittest.TestCase):
+    """Without SECRET_KEY the key is generated once and kept in instance/secret_key."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.tmp.name, "instance", "t.db")
+        os.makedirs(os.path.dirname(self.db))
+        self.key_file = os.path.join(self.tmp.name, "instance", "secret_key")
+        self.app = self.start()
+        from app import bootstrap
+        conn = database.connect(self.db)
+        bootstrap(conn)
+        conn.close()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def start(self, **extra):
+        """A fresh application object on the same database: a server restart."""
+        from app import create_app
+        return create_app(**{"DATABASE": self.db, "TESTING": True, "SECRET_KEY": None, **extra})
+
+    @staticmethod
+    def move_session(old, new):
+        cookie = old.get_cookie("session")
+        new.set_cookie("session", cookie.value)
+
+    def test_key_is_generated_once_and_kept(self):
+        self.assertTrue(os.path.exists(self.key_file))
+        with open(self.key_file, encoding="ascii") as fh:
+            stored = fh.read().strip()
+        self.assertEqual(len(stored), 64)
+        self.assertEqual(self.app.config["SECRET_KEY"], stored)
+        self.assertEqual(self.start().config["SECRET_KEY"], stored)
+        # a real restart: a new Python process with no SECRET_KEY in its environment
+        import subprocess
+        env = {k: v for k, v in os.environ.items() if k != "SECRET_KEY"}
+        env["DATABASE"] = self.db
+        out = subprocess.run([sys.executable, "-c", "from app import create_app; print(create_app().config['SECRET_KEY'])"],
+                             cwd=os.path.dirname(DATA), env=env, capture_output=True, text=True, check=True)
+        self.assertEqual(out.stdout.strip().splitlines()[-1], stored)
+        if os.name == "posix":
+            self.assertEqual(os.stat(self.key_file).st_mode & 0o777, 0o600)
+
+    def test_session_survives_a_restart(self):
+        c1 = login(self.app, "analyst", "Analyst@123")
+        self.assertEqual(c1.get("/findings/").status_code, 200)
+        c2 = self.start().test_client()
+        self.move_session(c1, c2)
+        r = c2.get("/findings/")
+        self.assertEqual(r.status_code, 200, r.headers.get("Location"))
+
+    def test_pending_two_factor_setup_survives_a_restart(self):
+        from core import totp
+        from tests.test_improvements import csrf
+        c1 = login(self.app, "analyst", "Analyst@123")
+        html = c1.get("/profile/two-factor/setup").text
+        key = re.search(r'id="secretKey">([A-Z2-7 ]+)<', html).group(1).replace(" ", "")
+        c2 = self.start().test_client()
+        self.move_session(c1, c2)
+        self.assertIn(totp.grouped(key), c2.get("/profile/two-factor/setup").text)   # same pending secret
+        r = c2.post("/profile/two-factor/setup", data={"csrf_token": csrf(c2, "/profile/"), "code": totp.code_at(key)})
+        self.assertEqual(r.status_code, 302)
+        conn = database.connect(self.db)
+        self.assertEqual(conn.execute("SELECT totp_enabled FROM users WHERE username = 'analyst'").fetchone()[0], 1)
+        conn.close()
+
+    def test_a_key_from_the_environment_is_used_and_not_written(self):
+        os.remove(self.key_file)
+        app = self.start(SECRET_KEY="k" * 64)
+        self.assertEqual(app.config["SECRET_KEY"], "k" * 64)
+        self.assertFalse(os.path.exists(self.key_file))
+
+    def test_damaged_key_file_is_replaced(self):
+        with open(self.key_file, "w", encoding="ascii") as fh:
+            fh.write("")
+        key = self.start().config["SECRET_KEY"]
+        self.assertEqual(len(key), 64)
+        self.assertEqual(self.start().config["SECRET_KEY"], key)
+
+    def test_key_file_is_not_in_git(self):
+        root = os.path.dirname(DATA)
+        with open(os.path.join(root, ".gitignore"), encoding="utf-8") as fh:
+            ignored = fh.read().split()
+        self.assertTrue({"instance/", "instance/secret_key"} & set(ignored))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -14,3 +14,6 @@ data/scans.csv
 
 # Local dev server output
 *.log
+
+# generated once when SECRET_KEY is not set (inside instance/, listed for clarity)
+instance/secret_key
