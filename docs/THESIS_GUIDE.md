@@ -298,6 +298,7 @@ The seeding script simulates a year of remediation of a programme that is workin
 | Threat | Control | Where |
 |---|---|---|
 | Password theft | Salted hashes (Werkzeug), password policy | `security.py: hash_password, password_problems` |
+| Published default passwords | An account that still has its installation password (admin, analyst, viewer and the named analysts) must set a new one at its first sign-in (*Set a new password*, same password rules); every other page redirects there until it is done | `security.py: uses_default_password, require_new_password`, `routes/auth.py: new_password` |
 | Brute force | Lock-out after 5 failures for 5 minutes, stored in the database (survives restarts); admins can unlock | `security.py: authenticate, record_failure` |
 | Stolen password | Optional TOTP two-factor sign-in (RFC 6238, ±1 step, a code cannot be reused), QR code generated offline, ten hashed single-use recovery codes; admins see 2FA status and can reset it | `core/totp.py, core/qr.py, routes/auth.py: two_factor, routes/profile.py` |
 | Forged or lost sessions | Session cookies are signed with `SECRET_KEY` (HttpOnly, SameSite=Lax). Without one in the environment a 256-bit random key is generated once and kept in `instance/secret_key` (owner-only, not in Git), so sessions and pending two-factor setups survive a restart | `security.py: load_secret_key`, `app.py: create_app` |

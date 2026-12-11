@@ -37,6 +37,8 @@ def create_app(config_object=Config, **overrides) -> Flask:
     app = Flask(__name__, instance_relative_config=False)
     app.config.from_object(config_object)
     app.config.update(overrides)
+    app.config.setdefault("DEFAULT_PASSWORDS", {**{u: p for u, _n, p, _r in DEFAULT_USERS},
+                                                **{u: "Analyst@123" for u, _n in DEMO_ANALYSTS}})
     if not app.config.get("SECRET_KEY"):
         key_file = app.config.get("SECRET_KEY_FILE") or os.path.join(
             os.path.dirname(os.path.abspath(app.config["DATABASE"])), "secret_key")

@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core import database                                       # noqa: E402
 from core.importer import run_import                            # noqa: E402
-from tests.test_improvements import DATA, csrf, login, make_app  # noqa: E402,F401
+from tests.test_improvements import DATA, csrf, login, make_app, password_now, sign_in  # noqa: E402,F401
 
 
 def seed_small(app, hosts=30, per_host=40):
@@ -638,10 +638,11 @@ class ProfileTests(unittest.TestCase):
         self.c.post("/profile/password", data={"csrf_token": tok, "current": "wrong", "new": "N3w!Password",
                                                "confirm": "N3w!Password"})
         self.assertIn("current password is not correct", self.c.get("/profile/").text)
-        self.c.post("/profile/password", data={"csrf_token": tok, "current": "Analyst@123", "new": "short",
+        current = password_now(self.app, "analyst", "Analyst@123")       # set at the first sign-in
+        self.c.post("/profile/password", data={"csrf_token": tok, "current": current, "new": "short",
                                                "confirm": "short"})
         self.assertIn("at least 10 characters", self.c.get("/profile/").text)
-        r = self.c.post("/profile/password", data={"csrf_token": tok, "current": "Analyst@123",
+        r = self.c.post("/profile/password", data={"csrf_token": tok, "current": current,
                                                    "new": "N3w!Password", "confirm": "N3w!Password"})
         self.assertEqual(r.status_code, 302)
         self.assertTrue(self.user()["password_changed_at"])
@@ -688,10 +689,7 @@ class TwoFactorTests(unittest.TestCase):
         return key, codes
 
     def sign_in(self, user, pw):
-        c = self.app.test_client()
-        tok = re.search(r'name="csrf_token" value="([^"]+)"', c.get("/login").text).group(1)
-        r = c.post("/login", data={"username": user, "password": pw, "csrf_token": tok})
-        return c, r
+        return sign_in(self.app, user, pw)
 
     def test_setup_sign_in_and_recovery(self):
         from core import totp
@@ -742,11 +740,11 @@ class TwoFactorTests(unittest.TestCase):
         from core import totp
         c = login(self.app, "analyst", "Analyst@123")
         key, codes = self.enable(c)
-        c.post("/profile/two-factor/disable", data={"csrf_token": csrf(c, "/profile/"), "password": "Analyst@123",
+        c.post("/profile/two-factor/disable", data={"csrf_token": csrf(c, "/profile/"), "password": password_now(self.app, "analyst", "Analyst@123"),
                                                     "code": "000000"})
         conn = database.connect(self.app.config["DATABASE"])
         self.assertEqual(conn.execute("SELECT totp_enabled FROM users WHERE username = 'analyst'").fetchone()[0], 1)
-        c.post("/profile/two-factor/disable", data={"csrf_token": csrf(c, "/profile/"), "password": "Analyst@123",
+        c.post("/profile/two-factor/disable", data={"csrf_token": csrf(c, "/profile/"), "password": password_now(self.app, "analyst", "Analyst@123"),
                                                     "code": codes[1]})
         self.assertEqual(conn.execute("SELECT totp_enabled FROM users WHERE username = 'analyst'").fetchone()[0], 0)
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM recovery_codes").fetchone()[0], 0)

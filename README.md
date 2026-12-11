@@ -77,7 +77,9 @@ Open <http://127.0.0.1:5000>. Default accounts (they are listed only here, not o
 | `analyst` | `Analyst@123` | Import, triage, remediate and verify |
 | `viewer` | `Viewer@123` | Read-only |
 
-New people can use **Request access** on the sign-in page. Their account stays *pending* until an admin approves it under **Users**. Change the default passwords before using the system anywhere other than a lab.
+**First sign-in:** an account that still has its default password (the three above, and the named analysts `m.haddad`, `s.costa`, `r.novak` and `l.okafor`, who start with `Analyst@123`) is taken to **Set a new password** the first time it signs in, and no other page opens until a new password is set. The usual rules apply: at least 10 characters with upper- and lower-case letters, a number and a symbol, not containing the username, and not a default password. After that the account signs in normally with its new password. Accounts with two-factor sign-in are asked after the second factor.
+
+New people can use **Request access** on the sign-in page. Their account stays *pending* until an admin approves it under **Users**.
 
 Useful commands:
 

@@ -22,7 +22,7 @@
 </head>
 <body>
 <script nonce="{{ csp_nonce }}">if (document.documentElement.classList.contains('pre-collapsed')) document.body.classList.add('sb-collapsed');</script>
-{% if g.user %}
+{% if g.user and not bare %}
 {% set ep = request.endpoint or '' %}
 {% macro nav(endpoint_prefix, url, icon, label, exact=false, count=none, warn=false) -%}
   {% set active = (ep == endpoint_prefix) if exact else ep.startswith(endpoint_prefix) %}

@@ -267,11 +267,8 @@ class WebSecurityTests(unittest.TestCase):
         cls.tmp.cleanup()
 
     def login(self, user="admin", pw="Admin@123"):
-        import re
-        c = self.app.test_client()
-        tok = re.search(r'name="csrf_token" value="([^"]+)"', c.get("/login").text).group(1)
-        r = c.post("/login", data={"username": user, "password": pw, "csrf_token": tok})
-        return c, r
+        from tests.test_improvements import sign_in       # completes the first-sign-in password change
+        return sign_in(self.app, user, pw)
 
     def test_requires_login(self):
         r = self.app.test_client().get("/findings/")

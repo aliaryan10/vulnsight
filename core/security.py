@@ -152,6 +152,28 @@ def load_current_user() -> None:
                               (uid,)).fetchone() if uid else None
 
 
+# ---- Default passwords -------------------------------------------------------
+# The accounts created at installation (admin, analyst, viewer and the named analysts) start with
+# published passwords. While an account still has its default password, the first sign-in leads to
+# "Set a new password" and nothing else can be opened until it is changed.
+PASSWORD_CHANGE_OPEN = {"auth.new_password", "auth.logout", "static"}
+
+
+def uses_default_password(username: str, password: str) -> bool:
+    """True when `password` (just accepted at sign-in) is the account's installation default."""
+    default = current_app.config.get("DEFAULT_PASSWORDS", {}).get((username or "").lower())
+    return bool(default) and secrets.compare_digest(default.encode(), (password or "").encode())
+
+
+def require_new_password():
+    """Send a signed-in user who still has a default password to the change page."""
+    if g.get("user") is not None and session.get("pw_change") and request.endpoint not in PASSWORD_CHANGE_OPEN:
+        if request.headers.get("X-Requested-With") == "fetch" or request.accept_mimetypes.best == "application/json":
+            abort(403)
+        return redirect(url_for("auth.new_password"))
+    return None
+
+
 # ---- Access-control decorators -----------------------------------------------
 def login_required(view):
     @wraps(view)
@@ -230,6 +252,7 @@ def init_app(app) -> None:
         g.csp_nonce = secrets.token_urlsafe(16)
         load_current_user()
         verify_csrf()
+        return require_new_password()
 
     app.after_request(set_security_headers)
     app.jinja_env.globals.update(csrf_token=csrf_token, can=can)

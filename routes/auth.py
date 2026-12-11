@@ -8,10 +8,13 @@ import time
 
 from flask import Blueprint, current_app, flash, g, redirect, render_template, request, session, url_for
 
+from werkzeug.security import check_password_hash
+
 from core import totp
 from core.database import get_db, now_iso
-from core.security import (USERNAME_RE, audit, authenticate, create_user, is_locked, login_user,
-                           password_problems, record_failure)
+from core.security import (USERNAME_RE, audit, authenticate, create_user, hash_password, is_locked,
+                           login_required, login_user, password_problems, record_failure,
+                           uses_default_password)
 
 bp = Blueprint("auth", __name__)
 
@@ -36,12 +39,16 @@ def login():
                 audit("LOGIN_DISABLED", "", username)
             elif user and user["totp_enabled"]:
                 # password accepted; the session is not signed in until the second factor is checked
+                default = uses_default_password(username, request.form.get("password", ""))
                 session.clear()
-                session.update(mfa_user=user["id"], mfa_at=time.time(), mfa_next=request.args.get("next", ""))
+                session.update(mfa_user=user["id"], mfa_at=time.time(), mfa_next=request.args.get("next", ""),
+                               mfa_pw_change=default)
                 return redirect(url_for("auth.two_factor"))
             elif user:
                 login_user(user)
                 audit("LOGIN_SUCCESS", "", user["username"])
+                if uses_default_password(username, request.form.get("password", "")):
+                    return _ask_new_password(request.args.get("next", ""), user["username"])
                 return redirect(_safe_next(request.args.get("next", "")))
             else:
                 flash("Invalid username or password.", "danger")
@@ -52,6 +59,43 @@ def login():
 def _safe_next(nxt: str) -> str:
     """Only local redirects are allowed (prevents open-redirect attacks)."""
     return nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("dashboard.index")
+
+
+def _ask_new_password(nxt: str, username: str):
+    """The account still has its installation password: it must be changed before anything else."""
+    session["pw_change"] = True
+    session["pw_next"] = nxt
+    audit("PASSWORD_CHANGE_REQUIRED", "default password at sign-in", username)
+    return redirect(url_for("auth.new_password"))
+
+
+@bp.route("/login/new-password", methods=["GET", "POST"])
+@login_required
+def new_password():
+    """Set a new password: required at the first sign-in of an account that has its default password."""
+    if not session.get("pw_change"):
+        return redirect(url_for("dashboard.index"))
+    conn = get_db()
+    me = conn.execute("SELECT id, username, password_hash FROM users WHERE id = ?", (g.user["id"],)).fetchone()
+    errors = {}
+    if request.method == "POST":
+        new, confirm = request.form.get("new", ""), request.form.get("confirm", "")
+        problems = password_problems(new, me["username"])
+        if problems:
+            errors["new"] = "The new password needs " + ", ".join(problems) + "."
+        elif check_password_hash(me["password_hash"], new) or new in current_app.config.get("DEFAULT_PASSWORDS", {}).values():
+            errors["new"] = "Choose a password different from the default one."
+        elif new != confirm:
+            errors["confirm"] = "The passwords do not match."
+        if not errors:
+            conn.execute("UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?",
+                         (hash_password(new), now_iso(), me["id"]))
+            conn.commit()
+            session.pop("pw_change", None)
+            audit("PASSWORD_CHANGE", "default password replaced at first sign-in")
+            flash("Your new password is set.", "success")
+            return redirect(_safe_next(session.pop("pw_next", "")))
+    return render_template("auth/new_password.html", errors=errors, bare=True)   # no app shell yet
 
 
 MFA_SECONDS = 300
@@ -95,8 +139,11 @@ def two_factor():
         if ok:
             conn.commit()
             nxt = session.get("mfa_next", "")
+            default = session.get("mfa_pw_change", False)
             login_user(user)
             audit("LOGIN_SUCCESS", f"two-factor: {how}", user["username"])
+            if default:
+                return _ask_new_password(nxt, user["username"])
             if how == "recovery code":
                 left = conn.execute("SELECT COUNT(*) FROM recovery_codes WHERE user_id = ? AND used_at IS NULL",
                                     (uid,)).fetchone()[0]

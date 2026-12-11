@@ -16,7 +16,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core import database                                       # noqa: E402
-from tests.test_improvements import make_app                    # noqa: E402
+from tests.test_improvements import NEW_PASSWORD, make_app, password_now  # noqa: E402
 
 try:
     from playwright.sync_api import sync_playwright
@@ -93,9 +93,14 @@ class BrowserTestCase(unittest.TestCase):
                 if not r.url.startswith((self.base, "data:", "blob:")) else None)
         page.goto(self.base + "/login")
         page.fill("input[name=username]", user)
-        page.fill("input[name=password]", password)
+        page.fill("input[name=password]", password_now(self.app, user, password))
         page.press("input[name=password]", "Enter")
         page.wait_for_load_state("networkidle")
+        if "/login/new-password" in page.url:                  # first sign-in with a default password
+            page.fill("input[name=new]", NEW_PASSWORD)
+            page.fill("input[name=confirm]", NEW_PASSWORD)
+            page.press("input[name=confirm]", "Enter")
+            page.wait_for_load_state("networkidle")
         self.addCleanup(ctx.close)
         return page
 

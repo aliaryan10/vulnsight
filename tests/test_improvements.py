@@ -41,11 +41,43 @@ def make_app(**extra):
     return app, tmp
 
 
-def login(app, user="admin", pw="Admin@123"):
+# The default accounts must set a new password at their first sign-in. Tests keep signing in with
+# the default passwords; the helpers below complete that change once and then use the new one.
+NEW_PASSWORD = "Changed#2026"
+
+
+def password_now(app, user, pw):
+    """`pw`, or NEW_PASSWORD if `pw` was a default password that an earlier sign-in replaced."""
+    from werkzeug.security import check_password_hash
+    if pw != app.config.get("DEFAULT_PASSWORDS", {}).get(user):
+        return pw
+    conn = database.connect(app.config["DATABASE"])
+    row = conn.execute("SELECT password_hash FROM users WHERE username = ?", (user,)).fetchone()
+    conn.close()
+    if row and not check_password_hash(row[0], pw) and check_password_hash(row[0], NEW_PASSWORD):
+        return NEW_PASSWORD
+    return pw
+
+
+def complete_password_change(client, response):
+    """If the sign-in asked for a new password, set NEW_PASSWORD and continue."""
+    if response.status_code == 302 and "/login/new-password" in response.headers.get("Location", ""):
+        tok = re.search(r'name="csrf_token" value="([^"]+)"', client.get("/login/new-password").text).group(1)
+        response = client.post("/login/new-password", data={"csrf_token": tok, "new": NEW_PASSWORD,
+                                                            "confirm": NEW_PASSWORD})
+    return response
+
+
+def sign_in(app, user, pw):
+    """Post the sign-in form (the password change included); returns (client, response)."""
     c = app.test_client()
     tok = re.search(r'name="csrf_token" value="([^"]+)"', c.get("/login").text).group(1)
-    c.post("/login", data={"username": user, "password": pw, "csrf_token": tok})
-    return c
+    r = c.post("/login", data={"username": user, "password": password_now(app, user, pw), "csrf_token": tok})
+    return c, complete_password_change(c, r)
+
+
+def login(app, user="admin", pw="Admin@123"):
+    return sign_in(app, user, pw)[0]
 
 
 def csrf(client, url="/"):
