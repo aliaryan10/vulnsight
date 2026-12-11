@@ -24,8 +24,11 @@ improvement can be measured before and after.
 
 `docs/THESIS_GUIDE.md` (section 9.1) maps FR1–FR7 and the seven proposal objectives to the screens that demonstrate them.
 
+**Help:** a **Help** page (sidebar, bottom, and the user menu) explains the workflow (import → prioritise → assign and remediate → rescan to verify → compare scans), what P1–P4 mean with the thresholds and fix deadlines read from the current model, the statuses and the *needs review* flag, the search fields of every page with examples, the import types and file formats, each threat-intelligence feed, the three roles, two-factor setup and risk acceptance.
+
 **Security of the application itself:**
 - salted PBKDF2 password hashes, a password policy and account lock-out (kept in the database, so a restart does not reset it)
+- accounts that still have their installation password must **set a new password at the first sign-in**
 - optional **two-factor sign-in** (TOTP authenticator app, QR code generated offline, ten single-use recovery codes); admins see who uses it and can reset or unlock accounts
 - sign-out after 30 minutes without activity
 - **My profile**: name, email, password, 2FA and recent account activity

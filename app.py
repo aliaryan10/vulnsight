@@ -69,10 +69,11 @@ def register_blueprints(app: Flask) -> None:
     from routes.remediation import bp as remediation_bp
     from routes.reports import bp as reports_bp
     from routes.saved import bp as saved_bp
+    from routes.help import bp as help_bp
     from routes.vulnerabilities import bp as vulns_bp
 
     for bp in (auth_bp, dashboard_bp, assets_bp, findings_bp, vulns_bp, remediation_bp,
-               imports_bp, intel_bp, reports_bp, admin_bp, profile_bp, saved_bp, notifications_bp):
+               imports_bp, intel_bp, reports_bp, admin_bp, profile_bp, saved_bp, notifications_bp, help_bp):
         app.register_blueprint(bp)
 
 

@@ -162,5 +162,89 @@ class FirstSignInPasswordTests(unittest.TestCase):
         self.assertEqual(c.get("/").status_code, 200)
 
 
+class HelpPageTests(unittest.TestCase):
+    """One Help page, linked from the sidebar and the user menu, built from the live settings."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app, cls.tmp = make_app()
+        cls.clients = {u: login(cls.app, u, p) for u, p in
+                       (("admin", "Admin@123"), ("analyst", "Analyst@123"), ("viewer", "Viewer@123"))}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_every_role_has_the_links_and_the_page(self):
+        for user, c in self.clients.items():
+            home = c.get("/").text
+            sidebar = home.split('<aside class="sidebar"')[1].split("</aside>")[0]
+            self.assertIn('href="/help"', sidebar.split("nav-bottom")[1], user)         # bottom section
+            menu = home.split('class="dropdown-menu dropdown-menu-end">')[-1].split("</ul>")[0]
+            self.assertIn('href="/help"', menu, user)                                    # user menu
+            r = c.get("/help")
+            self.assertEqual(r.status_code, 200, user)
+            for anchor in ("workflow", "priorities", "statuses", "search", "imports", "intel", "roles",
+                           "two-factor", "risk-acceptance"):
+                self.assertIn(f'id="{anchor}"', r.text, f"{user}: {anchor}")
+                self.assertIn(f'href="#{anchor}"', r.text, f"{user}: contents → {anchor}")
+
+    def test_workflow_and_topics_are_explained(self):
+        html = self.clients["viewer"].get("/help").text
+        for text in ("Import a scan", "Findings are prioritised", "Assign and remediate", "Rescan to verify",
+                     "Compare scans", "Not re-detected – needs review", "Regular import", "Baseline", "Rescan",
+                     "Nmap XML", "OpenVAS / Greenbone XML", "CSV", "JSON", "CISA KEV", "FIRST EPSS",
+                     "NVD · catalogue changes", "NVD · new CVEs", "Set up two-factor sign-in", "recovery codes",
+                     "other than the requester", "at most 365 days"):
+            self.assertIn(text, html, text)
+        for status in ("Open", "In Progress", "Fixed", "Retest", "Closed"):
+            self.assertIn(f">{status}</span>", html)
+        for role in ("viewer", "analyst", "admin"):
+            self.assertIn(f'<span class="role-pill">{role}</span>', html)
+
+    def test_priorities_come_from_the_model_settings(self):
+        from core.risk_engine import DEFAULT_BANDS as b, DEFAULT_SLA_DAYS as d, load_model, save_model
+        html = self.clients["analyst"].get("/help").text
+        for band, days in ((f"{b['P1']} or higher", d["P1"]), (f"{b['P2']} to below {b['P1']}", d["P2"]),
+                           (f"{b['P3']} to below {b['P2']}", d["P3"]), (f"below {b['P3']}", d["P4"])):
+            self.assertRegex(html, re.escape(band) + r"</td><td class=\"num-cell\">" + str(days) + " days")
+        conn = database.connect(self.app.config["DATABASE"])
+        model = load_model(conn)
+        saved = (dict(model.bands), dict(model.sla))
+        model.bands["P1"], model.sla["P1"] = 80, 5
+        save_model(conn, model)
+        conn.commit()
+        try:
+            html = self.clients["analyst"].get("/help").text
+            self.assertIn("80 or higher</td><td class=\"num-cell\">5 days", html)
+            self.assertIn("60 to below 80", html)
+        finally:
+            model.bands, model.sla = saved
+            save_model(conn, model)
+            conn.commit()
+            conn.close()
+
+    def test_search_fields_for_each_page_with_examples(self):
+        from core import search
+        html = self.clients["viewer"].get("/help").text
+        for scope in ("findings", "assets", "vulnerabilities", "scans"):
+            for name, example, _what in search.help_rows(scope):
+                self.assertIn(f"{name}:{example}", html.replace("&#34;", '"').replace("&gt;", ">").replace("&lt;", "<"),
+                              f"{scope}: {name}")
+
+    def test_every_link_on_the_page_works(self):
+        c = self.clients["admin"]
+        html = c.get("/help").text
+        body = html.split('<main class="content">')[1]
+        links = set(re.findall(r'href="(/[^"#]*)', body))
+        self.assertGreater(len(links), 12)
+        for url in sorted(links):
+            self.assertEqual(c.get(url.replace("&amp;", "&")).status_code, 200, url)
+
+    def test_viewer_is_not_offered_admin_pages(self):
+        html = self.clients["viewer"].get("/help").text
+        self.assertNotIn('href="/users"', html)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui with context %}
+{% block title %}Help{% endblock %}
+{% block content %}
+{{ ui.page_head('Help', 'How to use ' ~ APP_NAME ~ ': from importing a scan to proving that the fixes worked.') }}
+
+<div class="row g-3">
+  <div class="col-xl-3">
+    <nav class="card-x help-toc" aria-label="Help contents">
+      <div class="card-head"><h2>Contents</h2></div>
+      <div class="card-body-x">
+        <ol class="help-toc-list">
+          <li><a href="#workflow">Workflow</a></li>
+          <li><a href="#priorities">Priorities P1–P4</a></li>
+          <li><a href="#statuses">Statuses and needs review</a></li>
+          <li><a href="#search">Search</a></li>
+          <li><a href="#imports">Importing scans</a></li>
+          <li><a href="#intel">Threat intelligence feeds</a></li>
+          <li><a href="#roles">Roles</a></li>
+          <li><a href="#two-factor">Two-factor sign-in</a></li>
+          <li><a href="#risk-acceptance">Risk acceptance</a></li>
+        </ol>
+      </div>
+    </nav>
+  </div>
+
+  <div class="col-xl-9 help-body">
+    {# ---------------- Workflow ---------------- #}
+    <section class="card-x mb-3" id="workflow">
+      <div class="card-head"><div><h2>Workflow</h2><p class="hint">Five steps, each with its own page.</p></div></div>
+      <div class="card-body-x">
+        <ol class="help-steps">
+          <li><span class="help-step-icon"><i class="bi bi-cloud-arrow-up"></i></span>
+            <div><b>Import a scan.</b> Upload a scanner export in the <a href="{{ url_for('imports.index') }}">Import Center</a>. Assets and vulnerabilities are created or updated and every result becomes a finding, matched on <i>asset + vulnerability + port</i>, so importing the same scan twice creates no duplicates.</div></li>
+          <li><span class="help-step-icon"><i class="bi bi-sort-down"></i></span>
+            <div><b>Findings are prioritised.</b> Each finding gets a risk score from 0 to 100 that combines CVSS with the asset's business impact, exposure, active exploitation (CISA KEV, FIRST EPSS) and who uses the device, minus verified controls. The score sets the priority P1–P4 and the due date. Open any finding to see <i>why</i> it has its score; the full model is on <a href="{{ url_for('admin.risk_model') }}">Risk Model</a>.</div></li>
+          <li><span class="help-step-icon"><i class="bi bi-person-check"></i></span>
+            <div><b>Assign and remediate.</b> On <a href="{{ url_for('findings.index') }}">Findings</a> assign a remediation team and a person responsible (one finding, or many with bulk actions), then move the work along on the <a href="{{ url_for('remediation.board') }}">Remediation</a> board: Open → In Progress → Fixed. Your own work is on the dashboard under <i>My work</i>, and the <i>bell</i> reminds you of deadlines.</div></li>
+          <li><span class="help-step-icon"><i class="bi bi-arrow-repeat"></i></span>
+            <div><b>Rescan to verify.</b> Import the next scan of the same assets as a <b>Rescan</b>. Fixed findings that the scanner no longer reports are verified and closed; fixes that did not work are reopened. Findings can also be verified by hand on <a href="{{ url_for('remediation.reassessment') }}">Reassessment</a>.</div></li>
+          <li><span class="help-step-icon"><i class="bi bi-arrow-left-right"></i></span>
+            <div><b>Compare scans.</b> <a href="{{ url_for('reports.compare') }}">Scan comparison</a> shows, for one asset, what was fixed, what is still open, what needs review and what is new between two scans, with the risk before and after. <a href="{{ url_for('reports.index') }}">Reports &amp; Evaluation</a> shows the same for the whole estate.</div></li>
+        </ol>
+      </div>
+    </section>
+
+    {# ---------------- Priorities ---------------- #}
+    <section class="card-x mb-3" id="priorities">
+      <div class="card-head"><div><h2>Priorities P1–P4</h2><p class="hint">Read from the current risk-model settings. The due date is the first detection plus the fix deadline.</p></div></div>
+      <div class="table-wrap"><table class="table-x compact">
+        <thead><tr><th>Priority</th><th>Risk score</th><th class="num-cell">Fix within</th><th>What it means</th></tr></thead>
+        <tbody>
+          {% set meaning = {'P1': 'Fix first: serious, exposed or actively exploited.', 'P2': 'Fix soon, in the normal change window.', 'P3': 'Plan the fix in routine maintenance.', 'P4': 'Low risk: fix when convenient or accept the risk.'} %}
+          {% for p, band, days in priorities %}
+          <tr><td>{{ ui.priority(p) }}</td><td>{{ band }}</td><td class="num-cell">{{ days }} days</td><td class="small text-2">{{ meaning[p] }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+      <div class="card-body-x small text-2 pt-0">Administrators can change the thresholds and deadlines on <a href="{{ url_for('admin.risk_model') }}#priority-bands">Risk Model</a>; every finding is then rescored. A finding past its due date is <b>overdue</b> unless a risk acceptance is in force.</div>
+    </section>
+
+    {# ---------------- Statuses ---------------- #}
+    <section class="card-x mb-3" id="statuses">
+      <div class="card-head"><div><h2>Statuses and the needs-review flag</h2></div></div>
+      <div class="table-wrap"><table class="table-x compact">
+        <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+        <tbody>{% for s, what in statuses %}<tr><td><span class="badge-x tag text-nowrap">{{ s }}</span></td><td class="small">{{ what }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      <div class="card-body-x small">
+        <p class="mb-2"><span class="badge-x gap-badge">{{ review_label }}</span> A rescan did not report a finding that was never marked fixed. Scanners sometimes miss things, so the finding is <b>not</b> closed automatically: it stays open with this flag until an analyst confirms the fix (it is closed) or keeps it open. Flagged findings are listed on <a href="{{ url_for('remediation.reassessment') }}">Reassessment</a> and with <a href="{{ url_for('findings.index', review=1) }}">Findings → Needs review</a>.</p>
+        <p class="mb-0">A fixed finding that a later scan still reports is <b>reopened</b> automatically and logged as <i>still vulnerable</i>.</p>
+      </div>
+    </section>
+
+    {# ---------------- Search ---------------- #}
+    <section class="card-x mb-3" id="search">
+      <div class="card-head"><div><h2>Search</h2><p class="hint">The search bar at the top searches everything; each list page has its own search with the fields below.</p></div></div>
+      <div class="card-body-x small">
+        <ul class="help-rules">
+          <li>Type an ID to open it directly: <code>VLN-000123</code>, <code>CVE-2021-44228</code>, <code>VSA-2026-00001</code>, <code>AST-00042</code> or an IP address.</li>
+          <li>Combine fields and free text: <code>priority:p1 status:open apache</code>. Values are the words shown on screen (<code>criticality:high</code>) or numbers (<code>criticality:3-4</code>).</li>
+          <li>Comparisons and ranges: <code>risk:&gt;80</code>, <code>cvss:&gt;=9</code>, <code>risk:60..75</code>, <code>due:&lt;2026-12-31</code>, <code>published:2025</code>. Quote values with spaces: <code>owner:"Retail Banking"</code>.</li>
+          <li>A term the page cannot use is not silently dropped: the page says which term was ignored and why. The <i class="bi bi-question-circle"></i> menu next to each search box lists its fields; click an example to add it.</li>
+        </ul>
+      </div>
+      {% for label, endpoint, rows in search_pages %}
+      <details class="help-fields" {{ 'open' if loop.first }}>
+        <summary><b>{{ label }}</b> <span class="text-3 small">· {{ rows|length }} fields · <a href="{{ url_for(endpoint) }}">open the page</a></span></summary>
+        <div class="table-wrap"><table class="table-x compact">
+          <thead><tr><th>Field</th><th>Example</th><th>Searches</th></tr></thead>
+          <tbody>{% for name, example, what in rows %}<tr><td class="mono small fw-semibold">{{ name }}</td><td class="mono small text-nowrap">{{ name }}:{{ example }}</td><td class="small text-2">{{ what }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+      </details>
+      {% endfor %}
+    </section>
+
+    {# ---------------- Imports ---------------- #}
+    <section class="card-x mb-3" id="imports">
+      <div class="card-head"><div><h2>Importing scans</h2><p class="hint">In the <a href="{{ url_for('imports.index') }}">Import Center</a> (analysts and admins).</p></div></div>
+      <div class="table-wrap"><table class="table-x compact">
+        <thead><tr><th>Import type</th><th>Use it for</th></tr></thead>
+        <tbody>
+          <tr><td class="fw-semibold text-nowrap">Regular import</td><td class="small">Any scan or list: adds new findings and updates the ones already known. Nothing is closed.</td></tr>
+          <tr><td class="fw-semibold text-nowrap">Baseline</td><td class="small">The first full scan of an asset or the estate. It is the starting point that later scans and the before/after figures are compared with.</td></tr>
+          <tr><td class="fw-semibold text-nowrap">Rescan</td><td class="small">The scan after remediation. For every asset in the file it also verifies fixes: a finding marked Fixed or Retest that is no longer reported is verified and closed; one still reported is reopened; an open finding that is missing is flagged <i>needs review</i>.</td></tr>
+        </tbody>
+      </table></div>
+      <div class="table-wrap"><table class="table-x compact">
+        <thead><tr><th>File format</th><th>Contents</th></tr></thead>
+        <tbody>
+          <tr><td class="fw-semibold text-nowrap">CSV</td><td class="small">Findings (one row per finding: host or IP, title or CVE, CVSS, port…) or an asset list. Templates can be downloaded in the Import Center.</td></tr>
+          <tr><td class="fw-semibold text-nowrap">JSON</td><td class="small">A list of findings with the same fields as the findings CSV, or an object with <code>assets</code> and/or <code>findings</code> lists.</td></tr>
+          <tr><td class="fw-semibold text-nowrap">Nmap XML</td><td class="small">Discovery (<code>nmap -sV -oX</code>): hosts and open services. Updates the inventory: exposure is derived from the address and open ports (it can raise, never lower, what an analyst set), open ports are linked to the asset's findings, and the asset's findings are rescored. It creates no findings and is always recorded as a <i>discovery</i> scan.</td></tr>
+          <tr><td class="fw-semibold text-nowrap">OpenVAS / Greenbone XML</td><td class="small">A Greenbone report export: every result becomes a finding with its CVSS, CVE and evidence.</td></tr>
+        </tbody>
+      </table></div>
+      <div class="card-body-x small text-2 pt-2">New CVEs are enriched from NVD and every changed finding is rescored as part of the import.</div>
+    </section>
+
+    {# ---------------- Feeds ---------------- #}
+    <section class="card-x mb-3" id="intel">
+      <div class="card-head"><div><h2>Threat intelligence feeds</h2><p class="hint">On <a href="{{ url_for('intel.index') }}">Threat Intelligence</a>. Analysts and admins can refresh them; the page shows when each last ran and what changed.</p></div></div>
+      <div class="table-wrap"><table class="table-x compact">
+        <thead><tr><th>Feed</th><th>Button</th><th>What it does</th></tr></thead>
+        <tbody>
+          {% set why = {'kev': 'A finding on a KEV CVE is exploited in the wild, which raises its exploitation score and usually its priority.', 'epss': 'A higher probability raises the exploitation score.', 'nvd_updates': 'Rescores the findings whose CVE data changed.', 'nvd': 'Fills in CVEs that a scan reported but the catalogue did not have yet.'} %}
+          {% for key, title, icon, endpoint, button, about in feeds %}
+          <tr><td class="text-nowrap"><i class="bi bi-{{ icon }} me-1 text-3"></i><b>{{ title }}</b></td><td class="small text-nowrap">{{ button }}</td><td class="small">{{ about }} {{ why[key] }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+      <div class="card-body-x small text-2 pt-2">Without internet access the feeds use the snapshots bundled with the application, and each feed card says so.</div>
+    </section>
+
+    {# ---------------- Roles ---------------- #}
+    <section class="card-x mb-3" id="roles">
+      <div class="card-head"><div><h2>Roles</h2><p class="hint">Each role can do everything the role above it in this table can.</p></div></div>
+      <div class="table-wrap"><table class="table-x compact">
+        <thead><tr><th>Role</th><th>Can</th></tr></thead>
+        <tbody>
+          <tr><td><span class="role-pill">viewer</span></td><td class="small">See every page, report and finding; search, save filters and export lists to CSV. Cannot change anything.</td></tr>
+          <tr><td><span class="role-pill">analyst</span></td><td class="small">Import scans; add and edit assets and vulnerabilities; change status, assign and comment on findings (also in bulk); verify fixes and handle <i>needs review</i>; request risk acceptance; refresh the threat intelligence feeds.</td></tr>
+          <tr><td><span class="role-pill">admin</span></td><td class="small">Approve or reject risk acceptance (not their own requests); change the risk-model settings; approve new accounts, change roles, unlock accounts and reset two-factor sign-in on <a href="{{ url_for('admin.users') if can('admin') else '#roles' }}">Users</a>; read the audit log; export the full data set.</td></tr>
+        </tbody>
+      </table></div>
+      <div class="card-body-x small text-2 pt-2">New people use <i>Request access</i> on the sign-in page; an admin approves the account and chooses its role. Accounts created at installation must set a new password the first time they sign in. After {{ lockout }} wrong passwords an account is locked for a few minutes, and a session ends after {{ idle }} minutes without activity.</div>
+    </section>
+
+    {# ---------------- Two-factor ---------------- #}
+    <section class="card-x mb-3" id="two-factor">
+      <div class="card-head"><div><h2>Two-factor sign-in</h2><p class="hint">Optional for every account, recommended for admins.</p></div></div>
+      <div class="card-body-x small">
+        <ol class="help-rules mb-2">
+          <li>Open <a href="{{ url_for('profile.index') }}#two-factor">My profile</a> and choose <b>Set up two-factor sign-in</b>.</li>
+          <li>Scan the QR code with an authenticator app (Microsoft Authenticator, Google Authenticator or any app for 6-digit codes), or type the key shown under it. The account appears as <b>{{ issuer }}</b>.</li>
+          <li>Enter the 6-digit code from the app to switch it on.</li>
+          <li>Save the ten <b>recovery codes</b> somewhere safe. Each works once if you lose your phone; new ones can be created on your profile.</li>
+        </ol>
+        <p class="mb-0 text-2">From then on, sign-in asks for the code after the password. Turning it off needs your password and a current code. If you lose both your phone and your recovery codes, an admin can reset two-factor sign-in for your account.</p>
+      </div>
+    </section>
+
+    {# ---------------- Risk acceptance ---------------- #}
+    <section class="card-x mb-3" id="risk-acceptance">
+      <div class="card-head"><div><h2>Risk acceptance</h2><p class="hint">For a finding that cannot be fixed within its deadline.</p></div></div>
+      <div class="card-body-x small">
+        <ol class="help-rules mb-2">
+          <li>On the finding, an analyst opens <b>Request a time-limited risk acceptance</b> and gives a reason, an optional compensating control and an expiry date (at most {{ max_days }} days ahead), and can name the admin who should decide.</li>
+          <li>An admin <b>other than the requester</b> approves or rejects it on <a href="{{ url_for('remediation.exceptions') }}">Risk acceptance</a>.</li>
+          <li>While approved, the finding keeps its status and score and stays visible with an <i>Accepted to …</i> badge, but it is not counted as overdue.</li>
+          <li>On the expiry date the acceptance ends by itself and the finding is reopened, due that day. An admin can also revoke it earlier.</li>
+        </ol>
+        <p class="mb-0 text-2">Every step is recorded in the finding's history and in the audit log.</p>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

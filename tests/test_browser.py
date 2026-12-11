@@ -156,7 +156,7 @@ class ChartTooltipTests(BrowserTestCase):
 
 AUDIT_PAGES = ["/", "/findings/", "/vulnerabilities/", "/assets/", "/remediation/", "/remediation/exceptions",
                "/remediation/reassessment", "/reports/", "/reports/executive", "/reports/compare", "/import/",
-               "/intel/", "/risk-model", "/notifications/", "/profile/", "/search?q=issue",
+               "/intel/", "/risk-model", "/notifications/", "/profile/", "/help", "/search?q=issue",
                "/findings/?q=criticality:banana", "/findings/1", "/assets/1", "/vulnerabilities/1"]
 OVERFLOW_JS = """() => {
   const out = [], de = document.documentElement;

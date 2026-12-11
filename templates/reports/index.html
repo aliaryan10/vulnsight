@@ -33,7 +33,7 @@
         {% for sev, row in sp.matrix.items() %}
           <tr><th class="text-start">{{ ui.severity(sev) }}</th>
           {% for p, n in row.items() %}
-            {% set pct = (100 * n / sp.max)|round|int %}
+            {% set pct = ((100 * n / sp.max) if sp.max else 0)|round|int %}
             <td style="background: color-mix(in srgb, var(--series-1) {{ [pct * 0.85, 4 if n else 0]|max }}%, transparent); {{ 'color:#fff;' if pct > 55 }} {{ 'outline: 2px solid var(--text-3); outline-offset: -2px;' if band[sev] == p }}" data-tip="CVSS {{ sev }} → {{ p }}: {{ n|num }} active findings{{ ' (same level)' if band[sev] == p }}">{{ n|num }}</td>
           {% endfor %}<td class="text-2">{{ row.values()|sum|num }}</td></tr>
         {% endfor %}
