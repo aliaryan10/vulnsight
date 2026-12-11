@@ -315,7 +315,7 @@ The seeding script simulates a year of remediation of a programme that is workin
 
 ## 7. Testing (`tests/test_system.py`)
 
-Run with `python -m unittest -v`. All **196 tests** pass (38 in `tests/test_system.py`, 31 in `tests/test_improvements.py`, 66 in `tests/test_round3.py`, 34 in `tests/test_round4.py`, 20 in `tests/test_round5.py` and 7 in-browser tests in `tests/test_browser.py`, which use Playwright with Chromium and are skipped when it is not installed: `pip install -r requirements-dev.txt`).
+Run with `python -m unittest -v`. All **210 tests** pass (38 in `tests/test_system.py`, 31 in `tests/test_improvements.py`, 66 in `tests/test_round3.py`, 34 in `tests/test_round4.py`, 20 in `tests/test_round5.py`, 14 in `tests/test_round6.py` and 7 in-browser tests in `tests/test_browser.py`, which use Playwright with Chromium and are skipped when it is not installed: `pip install -r requirements-dev.txt`).
 
 | Group | Examples | Requirement |
 |---|---|---|
@@ -355,6 +355,9 @@ Run with `python -m unittest -v`. All **196 tests** pass (38 in `tests/test_syst
 | ScanComparisonDefaultTests (6) | Compare scans defaults to the asset's own baseline and latest scan: lab AST-10001 shows 4 fixed, 53 still open, 2 needs review, 0 new; the asset's scans are listed first | FR7 |
 | FrozenReferenceDateTests (8) | Overdue, SLA, My work, notifications and labels use the seed date while `FREEZE_TODAY_TO_SEED` is on and the real date when off; later imports keep their real time | FR5, FR6 |
 | PersistentSecretKeyTests (6) | Without `SECRET_KEY` a key is generated once in `instance/secret_key`; sessions and pending two-factor setups survive a restart | NFR security |
+| WaitressServerTests (2) | `python app.py` serves with Waitress, prints the address, no development-server warning | NFR deployment |
+| FirstSignInPasswordTests (6) | default accounts must set a new password (password rules apply, defaults refused) before any other page opens; also after two-factor sign-in; other accounts are not asked | NFR security |
+| HelpPageTests (6) | Help in the sidebar and user menu for every role; priorities read from the model; search fields of every page; every link works | Usability |
 
 ## 8. Evaluation (Reports & Evaluation page)
 

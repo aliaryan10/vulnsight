@@ -91,7 +91,7 @@ flask --app app seed-demo            :: regenerate the dataset (as of SEED_AS_OF
 flask --app app seed-demo --as-of 2027-01-15   :: the same, as of another date
 flask --app app recalc               :: rescore every finding with the current model
 flask --app app sync-intel           :: refresh KEV, EPSS and NVD (use --offline for the bundled snapshots)
-python -m unittest -v                :: run the 175 automated tests (6 of them in a real browser; skipped without Playwright)
+python -m unittest -v                :: run the 210 automated tests (7 of them in a real browser; skipped without Playwright)
 python scripts/export_excel.py       :: export the whole dataset with risk scores to VulnSight_Dataset.xlsx
 ```
 
