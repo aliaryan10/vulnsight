@@ -188,7 +188,7 @@ const VS = (() => {
     // delegated, so rows that arrive later (a refreshed card) are clickable too
     document.addEventListener('click', (e) => {
       const tr = e.target.closest && e.target.closest('tr[data-href]');
-      if (!tr || e.target.closest('a, button, input, select, label, form')) return;
+      if (!tr || e.target.closest('a, button, input, select, textarea, label')) return;
       if (e.ctrlKey || e.metaKey) window.open(tr.dataset.href); else location.href = tr.dataset.href;
     });
     const all = $('#selectAll'), bar = $('#bulkBar');
