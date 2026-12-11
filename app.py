@@ -328,11 +328,29 @@ def register_cli(app: Flask) -> None:
 
 app = create_app()
 
-if __name__ == "__main__":
-    # Make sure defaults exist so the app is usable on first start
+def serve(host: str | None = None, port: int | None = None) -> None:
+    """Run VulnSight on Waitress, a production WSGI server (python app.py / run.bat).
+    For development with automatic reload use: flask --app app run --debug"""
+    import logging
+    from waitress import create_server
+    host = host or os.environ.get("HOST", "127.0.0.1")
+    port = port or int(os.environ.get("PORT", 5000))
+    # make sure the defaults exist so the app is usable on first start
     with app.app_context():
         c = database.connect(app.config["DATABASE"])
         bootstrap(c)
         c.close()
-    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", 5000)),
-            debug=os.environ.get("FLASK_DEBUG") == "1")
+    logging.basicConfig(level=logging.WARNING)          # Waitress warnings (e.g. a full queue) still show
+    server = create_server(app, host=host, port=port, threads=int(os.environ.get("WAITRESS_THREADS", 8)),
+                           ident="VulnSight")
+    shown = "127.0.0.1" if host in ("0.0.0.0", "::") else host
+    print(f"VulnSight is running on Waitress. Open http://{shown}:{port} in your browser (Ctrl+C to stop).",
+          flush=True)
+    try:
+        server.run()
+    except KeyboardInterrupt:
+        print("VulnSight stopped.")
+
+
+if __name__ == "__main__":
+    serve()

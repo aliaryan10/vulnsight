@@ -45,6 +45,7 @@ improvement can be measured before and after.
 | Frontend | HTML, CSS (light theme by default, with an optional dark theme; solid navy sidebar), Bootstrap 5.3, Bootstrap Icons, Chart.js 4.4, Inter and JetBrains Mono (self-hosted, SIL OFL), all served locally: the browser never contacts another host |
 | Data sources | Synthetic dataset generator, NVD API 2.0, FIRST EPSS API, CISA KEV JSON, Greenbone/OpenVAS, Nmap |
 | Export | CSV, JSON and Excel (`xlsxwriter`) |
+| Server | Waitress (production WSGI server, `python app.py`); Flask's development server only for `flask run` |
 
 ## 3. Installation (Windows 11)
 
@@ -59,6 +60,14 @@ pip install -r requirements.txt
 flask --app app seed-demo
 python app.py
 ```
+
+`python app.py` (and `run.bat`) serve VulnSight with **Waitress**, a production WSGI server, and print the address to open:
+
+```text
+VulnSight is running on Waitress. Open http://127.0.0.1:5000 in your browser (Ctrl+C to stop).
+```
+
+`PORT`, `HOST` (default `127.0.0.1`; use `0.0.0.0` to accept connections from other machines) and `WAITRESS_THREADS` (default 8) can be set in the environment. For development with automatic reloading, use Flask's own server instead: `flask --app app run --debug`.
 
 Open <http://127.0.0.1:5000>. Default accounts (they are listed only here, not on the sign-in page):
 
