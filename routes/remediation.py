@@ -53,8 +53,8 @@ def board():
     where, params = board_filters(request.args)
     extra = (" AND " + " AND ".join(where)) if where else ""
     today = db_today(conn)                    # overdue depends on the date, so the cache key carries it
-    counts = dict(cached(f"board-counts:{today}:{extra}:{params}", lambda c: c.execute(
-        f"SELECT status, COUNT(*) FROM findings f WHERE 1 = 1{extra} GROUP BY status", params).fetchall(), conn,
+    counts = dict(cached(f"board-counts-v2:{today}:{extra}:{params}", lambda c: [list(r) for r in c.execute(
+        f"SELECT status, COUNT(*) FROM findings f WHERE 1 = 1{extra} GROUP BY status", params).fetchall()], conn,
         stale_ok=False))
     card_sort = Sort(CARD_SORTS, "risk", tiebreak="f.id", prefix="c")
     overdue_sort = Sort(OVERDUE_SORTS, "risk", tiebreak="f.id", prefix="o")
