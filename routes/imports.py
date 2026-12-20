@@ -23,7 +23,7 @@ TEMPLATES = {   # downloadable example files (live in data/samples)
     "findings": "findings_template.csv",
     "assets": "assets_template.csv",
     "rescan": "rescan_sample.csv",
-    # real scans of the isolated lab target (data/samples/real, see THESIS_GUIDE "Lab validation")
+    # real scans of the isolated lab target (data/samples/real, see docs/DESIGN.md "Lab validation")
     "nmap": "real/nmap_lab.xml",
     "openvas": "real/openvas_baseline.xml",
     "openvas-rescan": "real/openvas_rescan.xml",

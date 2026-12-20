@@ -1,6 +1,6 @@
-# VulnSight: Thesis Guide
+# VulnSight: Design and Implementation Notes
 
-This guide explains VulnSight's design, implementation, data and testing, and tells you **which code to screenshot for each thesis chapter**.
+These notes describe VulnSight's design, implementation, data and testing, and show where each requirement is implemented in the code.
 The Mermaid diagrams render on GitHub and in VS Code (with a Mermaid extension), and can be exported as images.
 
 ---
@@ -370,7 +370,7 @@ These are the numbers for the evaluation chapter, for the data as of **7 Decembe
 * **Remediation performance:** 31,635 active findings (365 P1, 2,665 P2, 260 known-exploited) on 8,576 of 10,000 assets; **6,326 overdue (20.0%)**; MTTR **45.2 days**; mean time to verify 7.3 days; SLA compliance **82.3%**; risk reduction **94.2%**. Active findings fall from 132,478 to 31,635 over the year.
 * **Verification:** 501,150 reassessments, 468,365 verified fixed and 32,785 still vulnerable: **93.5%** success. Failed fixes are reopened automatically.
 * **Per asset:** the **Scan comparison** page shows, for any asset, what was fixed, what is still open and what is new between the baseline and a later scan, with risk before and after (Objective 7).
-* **Export:** *Metrics CSV* and *Metrics Excel* on the Reports page contain all of the above as tables for the thesis.
+* **Export:** *Metrics CSV* and *Metrics Excel* on the Reports page contain all of the above as tables for reporting.
 
 **Reference date.** Overdue, SLA, due-soon reminders, "new / closed in the last 30 days" and the weekly trend are measured against a reference date, available in SQL as `vs_today()` (`core/database.py`). For a database built by `seed-demo` (which records `data_as_of`) and with `FREEZE_TODAY_TO_SEED` on, it is the seed date, shown as **Data as of 07 Dec 2026** on the dashboard, the reports, the executive summary and the metric exports. Otherwise it is the real date in `TIMEZONE`. Events always keep their real time: the lab scans of §8.1 are recorded with their real import time even though the figures are read as of 7 December (the trend is extended to the latest scan so they still appear). With `FREEZE_TODAY_TO_SEED=0` open findings keep ageing after 7 December and the overdue share rises day by day; the other figures above (counts, MTTR, risk reduction, verification) do not depend on the date (`FrozenReferenceDateTests`).
 
@@ -415,26 +415,7 @@ The 53 rescan results are exactly the 59 baseline results minus the four remedia
 
 The whole sequence is an automated test (`LabEndToEndTests` in `tests/test_round3.py`), so the results above are checked on every test run. The files can also be downloaded from the Import Center (*Nmap discovery XML*, *OpenVAS baseline XML*, *OpenVAS rescan XML*) and imported by hand to reproduce the screenshots.
 
-## 9. What to screenshot for each chapter
-
-| Thesis section | Code | UI |
-|---|---|---|
-| Design: database | `core/schema.sql` (assets, vulnerabilities, findings) + ERD | – |
-| Design: architecture | diagram above + folder tree in README | – |
-| FR1 import | `importer.py`: `upsert_finding()`, `run_import()` | Import Center |
-| FR2 enrichment | `enrichment.py`: `parse_nvd_cve()`, `pick_cvss()`, `check_nvd_updates()`, `refresh_epss()`, `sync_kev()`; `cpe.py`: `primary_vendor()`; `cvss.py`: `base_score()` | Threat Intelligence, Vulnerability detail, Add Vulnerability |
-| FR3 risk model | `risk_engine.py`: `asset_factors()`, `exploit_factor()`, `combine()` | Finding detail "Why this finding is P1", Risk Model scenarios + calculator |
-| FR4 management | `routes/findings.py`: `interpret_search()`, `build_filters()` | Findings list, Assets list, Vulnerability catalogue |
-| FR5 workflow | `workflow.py`: `ALLOWED_TRANSITIONS`, `change_status()`, `assign()`; `notifications.py`: `derive()` | Remediation board, My work, notifications bell |
-| FR6 dashboard | `analytics.py`: `kpis()`, `severity_priority()`; `app.js`: `dashboard()` | Dashboard (light and dark) |
-| FR7 reassessment | `workflow.py`: `verify_finding()`; rescan section of `run_import()`; `comparison.py`: `compare()` | Reassessment page, Scan comparison |
-| Evaluation export | `metrics_export.py`: `collect()`, `to_xlsx()` | Reports page, the Excel workbook |
-| Methodology | `methodology.py` | Risk Model → Methodology & references |
-| Security | `security.py`: `authenticate()`, CSRF check, security headers | Sign in / Request access, Users (approval), Audit log |
-| Dataset | `generate_dataset.py`: `TYPE_SPEC`, `HUMAN_ROLES`, `CATEGORIES` | `data/assets.csv` in Excel |
-| Testing | `test_owner_role_changes_priority`, `test_rescan_closes_and_reopens` | terminal output of the test run |
-
-### 9.1 Requirements traceability
+## 9. Requirements traceability
 
 How each functional requirement and each proposal objective is demonstrated in the system. The paths are relative to the running application (for example `http://127.0.0.1:5000/findings/`).
 

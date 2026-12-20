@@ -22,7 +22,7 @@ improvement can be measured before and after.
 | FR6 | Dashboard & reporting | KPIs, 12-month trend, priority mix, highest-risk assets (by P1 count then highest single risk, or by total risk), CVSS-vs-risk evaluation, owner-role analysis, printable **executive summary**, **evaluation metrics export (CSV and Excel)** | `core/analytics.py`, `core/metrics_export.py`, `routes/dashboard.py`, `routes/reports.py` |
 | FR7 | Verification & reassessment | A manual retest or a **rescan import** verifies fixes: Fixed/Retest findings the rescan no longer reports are closed, findings it still reports are reopened, and Open findings it does not report are flagged **Not re-detected – needs review** for an analyst to confirm or keep open; reassessment log; before/after evidence from the baseline scan; **Scan comparison** of two scans for one asset (fixed / still open / new, risk before and after, CSV) | `core/workflow.py`, `core/importer.py`, `core/comparison.py`, `routes/remediation.py` |
 
-`docs/THESIS_GUIDE.md` (section 9.1) maps FR1–FR7 and the seven proposal objectives to the screens that demonstrate them.
+`docs/DESIGN.md` (section 9) maps FR1–FR7 and the seven proposal objectives to the screens that demonstrate them.
 
 **Help:** a **Help** page (sidebar, bottom, and the user menu) explains the workflow (import → prioritise → assign and remediate → rescan to verify → compare scans), what P1–P4 mean with the thresholds and fix deadlines read from the current model, the statuses and the *needs review* flag, the search fields of every page with examples, the import types and file formats, each threat-intelligence feed, the three roles, two-factor setup and risk acceptance.
 
@@ -181,5 +181,5 @@ tests/test_system.py   automated tests (engine, CVSS, workflow, importer, enrich
 tests/test_improvements.py  sign-in, time zone, scan labels, dashboard, Nmap, comparison, exports
 tests/test_round3.py   exports, sorting, lab subnet, rescan review, performance, filters, search,
                        profile, 2FA, lock-out, risk acceptance, comments, saved filters, lab end-to-end
-docs/THESIS_GUIDE.md   architecture, ERD, model and the screenshots to use in the thesis
+docs/DESIGN.md         architecture, ERD, risk model, testing and requirements traceability
 ```

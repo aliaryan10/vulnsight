@@ -2,7 +2,7 @@
 methodology.py - Why the risk model looks the way it does (FR3 justification).
 
 Shown on the Risk Model page ("Methodology & references") and summarised in
-docs/THESIS_GUIDE.md section 3.1. Keep both in step when the model changes.
+docs/DESIGN.md section 3.1. Keep both in step when the model changes.
 
 The weights are expert-set, not fitted to data: every value is published, can be
 changed by an administrator, and its effect is measured on the Reports page

@@ -10,7 +10,7 @@ Groups
   NmapFeedTests       Nmap sets last scanned / discovered, exposure from services, links to findings,
                       lab subnet hosts stay Isolated / Lab / Sandbox
   AssetPageTests      "Not assigned" owner, inactive controls, zero deduction explained
-  MethodologyTests    Risk Model page and thesis guide cite the sources and justify every weight
+  MethodologyTests    Risk Model page and design notes cite the sources and justify every weight
   ScanComparisonTests baseline vs rescan for one asset: fixed / still open / new, risk, CSV
   SeedReproducibilityTests  fixed reference date (SEED_AS_OF, --as-of); dataset independent of hash seed
   MetricsExportTests  evaluation metrics as CSV and XLSX from the Reports page
@@ -424,7 +424,7 @@ class MethodologyTests(unittest.TestCase):
             html = login(app).get("/risk-model").text
         finally:
             tmp.cleanup()
-        with open(os.path.join(os.path.dirname(DATA), "docs", "THESIS_GUIDE.md"), encoding="utf-8") as fh:
+        with open(os.path.join(os.path.dirname(DATA), "docs", "DESIGN.md"), encoding="utf-8") as fh:
             guide = fh.read()
         self.assertIn("Methodology &amp; references", html)
         for src in self.SOURCES:
